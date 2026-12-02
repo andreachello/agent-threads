@@ -302,7 +302,8 @@ test("an empty workspace offers to add threads with Claude", () => {
   const frame = run(ctx, ["--frame", "110x24", "--workspace", "Billing", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
   assert.match(frame, /Billing is empty\./);
   assert.match(frame, /o\s+Add threads with Claude/);
-  assert.match(frame, /o add threads with Claude/);
+  const wide = run(ctx, ["--frame", "170x24", "--workspace", "Billing", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(wide, /o add threads with Claude/);
   // What Claude is asked: this workspace, and the unsorted threads.
   const prompt = (() => {
     process.env.THREADS_HOME = path.join(ctx.h, ".threads");
@@ -313,4 +314,19 @@ test("an empty workspace offers to add threads with Claude", () => {
   delete process.env.THREADS_HOME;
   assert.match(prompt, /fill this one:\n- Billing/);
   assert.match(prompt, /set workspace to "Billing" if it clearly belongs there/);
+});
+
+test("v reads a thread in full, paragraphs and all", () => {
+  const ctx = home();
+  const proj = path.join(ctx.h, ".claude", "projects", "-work-billing");
+  const long = "First paragraph of a long answer that goes on well past one line of the screen, so it has to wrap onto the next line and the one after that.\n\nSecond paragraph.";
+  fs.appendFileSync(path.join(proj, `${CLAUDE_ID}.jsonl`),
+    line({ type: "user", cwd: "/work/billing", timestamp: "2026-01-02T10:02:00Z", message: { role: "user", content: "explain it fully" } }) +
+    line({ type: "assistant", cwd: "/work/billing", timestamp: "2026-01-02T10:03:00Z", message: { role: "assistant", content: [{ type: "text", text: long }] } }));
+  const frame = run(ctx, ["--frame", "80x30", "--hide-sidebar", "--search", "invoice", "--read"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(frame, /explain it fully/);
+  assert.match(frame, /First paragraph of a long answer/);
+  assert.match(frame, /and the one after that\./, "every word, wrapped");
+  assert.match(frame, /\n\s*\n\s+Second paragraph\./, "paragraphs kept");
+  assert.match(frame, /enter reopen it/);
 });

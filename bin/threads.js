@@ -516,7 +516,7 @@ const previews = new Map(); // thread key -> turns
 const previewKey = (r) => `${r.agent}:${r.id}:${r.lastActive}`;
 let previewTimer = null;
 function previewOn() {
-  return ui.preview !== "hidden" && !review && !picker && focus !== "side" && H >= 18 && view.length > 0;
+  return ui.preview !== "hidden" && !review && !picker && !reader && focus !== "side" && H >= 18 && view.length > 0;
 }
 function turnsFor(r) {
   const k = previewKey(r);
@@ -532,7 +532,14 @@ function turnsFor(r) {
 }
 // Words in lines of w, at most max of them; the last ends "…" if there was more.
 function wrap(text, w, max) {
-  const words = String(text).split(" "), lines = [];
+  // A word longer than a line (a URL, a path) is broken across lines, not cut.
+  const words = String(text).split(" ").flatMap((wd) => {
+    const a = chars(wd);
+    if (a.length <= w) return [wd];
+    const parts = [];
+    for (let i = 0; i < a.length; i += w) parts.push(a.slice(i, i + w).join(""));
+    return parts;
+  }), lines = [];
   let line = "";
   for (const word of words) {
     if (!line) line = word;
@@ -552,10 +559,11 @@ function previewPane(h, RW) {
   else if (!turns.length) {
     lines.push(" " + c.faint(core.ADAPTERS[r.agent] ? "Nothing said yet." : `No preview: threads can't read ${r.from || r.agent} chats itself.`));
   } else {
-    // Newest at the bottom; as many whole turns as fit, up to 4 lines each.
-    const blocks = turns.map((t) => {
+    // Newest at the bottom; as many whole turns as fit, up to 4 lines each, the
+    // newest as long as there's room for (v reads them all in full).
+    const blocks = turns.map((t, ti) => {
       const label = t.who === "you" ? c.faint(pad("you", labelW)) : agentColor(r.agent)(pad(`${markOf(r.agent)[0]} ${r.agent}`, labelW));
-      return wrap(t.text.replace(/\*\*/g, ""), w, 4).map((l, i) => ` ${i ? " ".repeat(labelW) : label} ${l}`);
+      return wrap(t.text.replace(/\*\*/g, "").replace(/\s+/g, " "), w, ti === turns.length - 1 ? Math.max(4, h - 1) : 4).map((l, i) => ` ${i ? " ".repeat(labelW) : label} ${l}`);
     });
     const room = h - 1, shown = [];
     for (let i = blocks.length - 1; i >= 0 && shown.length + blocks[i].length <= room; i--) shown.unshift(...blocks[i]);
@@ -578,6 +586,59 @@ function countWhole(blocks, room) {
   for (let i = blocks.length - 1; i >= 0 && used + blocks[i].length <= room; i--) { used += blocks[i].length; n++; }
   return n;
 }
+// ---------- the reader: a thread's turns in full ----------
+// v on a thread: its last READ_TURNS turns, every word, paragraphs kept, opening
+// at the end. ↑↓ scroll, space / PgDn a page, g G the start and end, enter
+// reopens it, esc (or v, q, ←) goes back to the list.
+const READ_TURNS = 40;
+let reader = null; // { row, turns, top, lines: { w, list } }
+function openReader(r) {
+  const turns = core.messages(r, READ_TURNS);
+  if (!turns.length) { status = core.ADAPTERS[r.agent] ? "Nothing said in this one yet." : `threads can't read ${r.from || r.agent} chats itself.`; return draw(); }
+  reader = { row: r, turns, top: Infinity, lines: null };
+  draw();
+}
+function readerLines(w) {
+  const rd = reader;
+  if (rd.lines && rd.lines.w === w) return rd.lines.list;
+  const list = [];
+  const textW = Math.max(20, w - 4);
+  for (const t of rd.turns) {
+    list.push(t.who === "you" ? "  " + c.bold("you") : "  " + agentColor(rd.row.agent)(`${markOf(rd.row.agent)[0]} ${rd.row.agent}`));
+    for (const para of t.text.replace(/\*\*/g, "").split("\n")) {
+      if (!para.trim()) { list.push(""); continue; }
+      const indent = (para.match(/^\s*/) || [""])[0].length;
+      for (const l of wrap(para.trim(), textW - indent, Infinity)) list.push("    " + " ".repeat(indent) + l);
+    }
+    list.push("");
+  }
+  rd.lines = { w, list };
+  return list;
+}
+function readerPane(h, RW) {
+  const rd = reader, r = rd.row;
+  const head = [`  ${c.bold(fit(tidyTitle(r.title), RW - 4))}`, `  ${c.faint(fit(metaOf(r), RW - 4))}`, c.rule("─".repeat(RW))];
+  const body = readerLines(RW), bh = Math.max(1, h - head.length);
+  rd.top = Math.max(0, Math.min(rd.top, body.length - bh));
+  const shown = body.slice(rd.top, rd.top + bh);
+  if (rd.top + bh < body.length) shown[bh - 1] = c.faint(`  ↓ ${body.length - rd.top - bh} more lines`);
+  if (rd.top > 0) shown[0] = c.faint(`  ↑ ${rd.top} lines above${rd.turns.length >= READ_TURNS ? ` · the last ${READ_TURNS} turns` : ""}`);
+  while (shown.length < bh) shown.push("");
+  return [...head, ...shown];
+}
+function readerKey(k) {
+  const rd = reader, page = Math.max(1, H - 9);
+  if (k === "\x1b" || k === "v" || k === "q" || k === LEFT) { reader = null; return draw(); }
+  if (k === "\r") { const r = rd.row; reader = null; return resume(r); }
+  if (UP.includes(k)) rd.top = Math.max(0, rd.top - 1);
+  else if (DOWN.includes(k)) rd.top += 1;
+  else if (k === " " || k === `${ESC}6~` || NEXT_DATE.includes(k)) rd.top += page;
+  else if (k === "b" || k === `${ESC}5~` || PREV_DATE.includes(k)) rd.top = Math.max(0, rd.top - page);
+  else if (k === "g" || k === `${ESC}H`) rd.top = 0;
+  else if (k === "G" || k === `${ESC}F`) rd.top = Infinity;
+  draw();
+}
+
 function togglePreview() {
   ui.preview = ui.preview === "hidden" ? "shown" : "hidden";
   saveUi();
@@ -677,6 +738,7 @@ function reviewKey(k) {
 }
 
 function listPane(h, RW) {
+  if (reader) return readerPane(h, RW);
   if (review) return reviewPane(h, RW);
   if (picker) return pickerPane(h, RW);
   const all = [];
@@ -751,6 +813,7 @@ function footer() {
   if (confirm) return ` ${c.yellow(confirm.text)}`;
   if (edit) return hintsFor([["type", edit.kind === "new" ? "a name for the workspace" : "the new name"], ["enter", "save"], ["esc", "cancel"]]);
   if (picker) return hintsFor([["↑↓", "choose"], ["enter", "move"], ["tab", "whole folder"], ["esc", "cancel"]]);
+  if (reader) return hintsFor([["↑↓", "scroll"], ["esc", "back"], ["space b", "page"], ["g G", "start / end"], ["enter", "reopen it"]]);
   if (review) return hintsFor([["↑↓", "move"], ["space", "tick / untick (a heading does its group)"], ["enter", "file the ticked ones"], ["esc", "discard"]]);
   if (sorting) return ` ${c.accent("●")} ${c.faint(`${sorting.into ? `Claude is finding threads for ${sorting.into} among ${sorting.count}` : `Claude is sorting ${sorting.count} threads`}… ${Math.round((Date.now() - sorting.started) / 1000)}s`)}   ${c.key("c")} ${c.faint("cancel")}`;
   if (status) return ` ${c.yellow(status)}`;
@@ -760,7 +823,7 @@ function footer() {
     return hintsFor([["↑↓", "choose workspace"], ["→", "its threads"], ["n", "new"], ...(ws ? [["o", "add threads with Claude"], ["r", "rename"], ["d", "delete"]] : []),
       ["[ ]", "narrower / wider"], ["q", "quit"]]);
   }
-  return hintsFor([["↑↓", "move"], [DATE_KEYS, "by date"], ["enter", "open"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", currentWs() ? "add threads with Claude" : "sort with Claude"], ["n", "new workspace"],
+  return hintsFor([["↑↓", "move"], [DATE_KEYS, "by date"], ["enter", "open"], ["v", "read it all"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", currentWs() ? "add threads with Claude" : "sort with Claude"], ["n", "new workspace"],
     ...(W < 64 ? [["←", "workspaces"]] : ui.sidebar === "hidden" ? [["←", "show workspaces"]] : [["←", "workspaces"], ["→", "hide them"]]),
     ["q", "quit"], ["x", "close"], ["l", liveOnly ? "show all" : "running only"],
     ["a", showAll ? "hide copies" : "show copies"]]);
@@ -926,6 +989,7 @@ function handleKey(k) {
     else if (isText(k)) edit.value += k;
     return draw();
   }
+  if (reader) return readerKey(k);
   if (review) return reviewKey(k);
   if (sorting && k === "c") { sorting.cancel(); return; }
   if (picker) {
@@ -999,6 +1063,7 @@ function handleKey(k) {
   else if (k === "\t" && sideW()) focus = "side";
   else if (k === "\r") { if (view[sel]) return resume(view[sel]); }
   else if (k === "m") { if (view[sel]) return openPicker(view[sel]); }
+  else if (k === "v") { if (view[sel]) return openReader(view[sel]); }
   else if (k === "x") { if (view[sel]) return closeLive(view[sel]); }
   else if (k === "\x1b") { if (query) { query = ""; sel = 0; applyFilter(); } else return quit(); }
   draw();
@@ -1016,6 +1081,10 @@ if (FRAME) {
   focus = valueOf("--focus") || "list";
   if (flag("--hide-sidebar")) ui.sidebar = "hidden";
   if (flag("--no-preview")) ui.preview = "hidden";
+  if (flag("--read") && view[valueOf("--select") ? Math.min(parseInt(valueOf("--select"), 10) || 0, view.length - 1) : 0]) {
+    sel = Math.min(parseInt(valueOf("--select"), 10) || 0, Math.max(0, view.length - 1));
+    reader = { row: view[sel], turns: core.messages(view[sel], READ_TURNS), top: Infinity, lines: null };
+  }
   if (valueOf("--sidebar-width")) ui.sidebarWidth = parseInt(valueOf("--sidebar-width"), 10);
   sel = Math.min(parseInt(valueOf("--select"), 10) || 0, Math.max(0, view.length - 1));
   if (flag("--fake-review")) { // dev: the review screen with made-up suggestions
