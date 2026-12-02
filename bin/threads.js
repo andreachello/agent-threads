@@ -902,12 +902,13 @@ function chatAbout() {
   const chat = require("../lib/chat");
   // Told again each time what's in it now, so a chat picked up days later is current.
   const system = chat.context({ ws, rows, cmd });
-  const cwd = path.dirname(WS.FILE);
-  try { fs.mkdirSync(cwd, { recursive: true }); } catch {}
-  // The workspace's own chat: carried on if it has one, else started and remembered.
-  let id = chat.sessionOf(ws);
-  const again = !!id;
-  if (!id) { id = require("crypto").randomUUID(); chat.remember(ws, id); }
+  // The workspace's own chat: carried on (in the folder it began in) if it has
+  // one, else started in a folder named for the workspace, and remembered.
+  const had = chat.sessionOf(ws);
+  const again = !!had;
+  let id, cwd;
+  if (had) ({ id, cwd } = had);
+  else { id = require("crypto").randomUUID(); cwd = chat.folderFor(ws); chat.remember(ws, id, cwd); }
   const name = ws ? `Workspace: ${ws.name}` : "All workspaces";
   leaveScreen();
   process.stdin.removeListener("data", onKey);
