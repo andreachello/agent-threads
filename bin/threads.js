@@ -50,10 +50,11 @@ if (flag("-h") || flag("--help")) {
   process.exit(0);
 }
 if (flag("--agents")) {
-  for (const a of Object.values(core.ADAPTERS)) console.log(`${a.name.padEnd(14)} ${a.label}`);
+  const { markOf } = require("../lib/marks");
+  for (const a of Object.values(core.ADAPTERS)) console.log(`${markOf(a.name)[0]} ${a.name.padEnd(14)} ${a.label}`);
   const seen = new Map();
   for (const ch of core.engine.chats() || []) { const a = ch.agent; if (a && !core.ADAPTERS[a]) seen.set(a, { label: ch.label || a, web: seen.get(a)?.web || !!ch.url }); }
-  for (const [a, { label, web }] of seen) console.log(`${a.padEnd(14)} ${label} (from the engine: titles only, ${web ? "opens in the browser" : "can't reopen"})`);
+  for (const [a, { label, web }] of seen) console.log(`${markOf(a)[0]} ${a.padEnd(14)} ${label} (from the engine: titles only, ${web ? "opens in the browser" : "can't reopen"})`);
   process.exit(0);
 }
 
@@ -304,8 +305,11 @@ const c = {
   faint: sgr("38;5;244", "39"), rule: sgr("38;5;238", "39"),
   key: sgr("38;5;252", "39"), sel: sgr("48;5;236", "49"), accent: sgr("38;5;111", "39"),
 };
-const AGENT_COLOR = { claude: sgr("38;5;173", "39"), codex: sgr("38;5;110", "39"), gemini: sgr("38;5;75", "39"), opencode: sgr("38;5;250", "39") };
-const agentColor = (a) => AGENT_COLOR[a] || c.faint;
+const { markOf } = require("../lib/marks");
+const agentColor = (a) => sgr(markOf(a)[1], "39");
+// The list shows each agent as its mark; THREADS_NAMES=1 shows its name.
+const NAMES = !!process.env.THREADS_NAMES && process.env.THREADS_NAMES !== "0";
+const agentCell = (a, w) => agentColor(a)(NAMES ? pad(a, w) : pad(markOf(a)[0], w));
 const tilde = (p) => (p && p.startsWith(require("os").homedir()) ? "~" + p.slice(require("os").homedir().length) : p || "");
 const visible = (s) => chars(String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")).length;
 const padTo = (s, w) => s + " ".repeat(Math.max(0, w - visible(s))); // pad an already-colored string
@@ -429,7 +433,7 @@ function editCell(SW) {
 // One thread: marker, title, then agent, project, time and memory columns.
 function rowCells(r, selected, RW) {
   const showProject = RW >= 70, showMem = rows.some((x) => x.live.length);
-  const agentW = 8, projW = showProject ? 14 : 0, timeW = 5, memW = showMem ? 7 : 0;
+  const agentW = NAMES ? 8 : 2, projW = showProject ? 14 : 0, timeW = 5, memW = showMem ? 7 : 0;
   const right = agentW + projW + timeW + memW;
   const titleW = Math.max(8, RW - 5 - 2 - right - 1);
   const live = r.live.length > 0;
@@ -440,7 +444,7 @@ function rowCells(r, selected, RW) {
   const line = [
     `  ${cursor} ${live ? c.green("●") : " "}`,
     " ", selected ? c.bold(title) : title, c.faint(tag), "  ",
-    agentColor(r.agent)(pad(r.agent, agentW)),
+    agentCell(r.agent, agentW),
     showProject ? c.faint(pad(project(r.cwd), projW)) : "",
     c.faint(padL(when(r.lastActive), timeW)),
     showMem ? (live ? c.yellow(padL(mb(memOf(r).own + memOf(r).kids), memW)) : " ".repeat(memW)) : "",
@@ -458,7 +462,8 @@ function expanded(r, RW) {
   return [
     ind + c.faint(fit(meta, RW - ind.length - 1)),
     ind + c.faint(pad("you", 8)) + " " + (fit(r.lastPrompt, w) || c.faint("—")),
-    ind + agentColor(r.agent)(pad(r.agent, 8)) + " " + (fit(r.lastSaid, w) || c.faint(r.live.length ? "(no reply yet)" : "—")),
+    // The name here, beside its mark, so the marks are learned where they're used.
+    ind + agentColor(r.agent)(pad(`${markOf(r.agent)[0]} ${r.agent}`, 8)) + " " + (fit(r.lastSaid, w) || c.faint(r.live.length ? "(no reply yet)" : "—")),
   ];
 }
 const ORIGIN = { copy: "copied from another agent", app: "started by an app", automated: "automated run" };

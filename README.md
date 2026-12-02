@@ -73,6 +73,8 @@ Planned: Cursor Agent (`~/.cursor/chats`). An [engine](#engines-optional) can li
 
 Chats in temporary folders (`/tmp`, `/var/folders`) count as `automated`. What's read from a compressed Codex chat is kept in `~/.threads/codex-compressed.json` (readable only by you), so each is unpacked once. An app's instructions at the start of a chat (as agent managers add) are left out of its title.
 
+In the list, each agent is a mark in its colour: ✻ Claude, ◎ Codex (and ChatGPT), ✦ Gemini, ▣ opencode, ◆ Cursor, ≋ Windsurf, ▲ Antigravity; others by their first letter. `threads --agents` shows the key. `THREADS_NAMES=1 threads` shows names instead.
+
 ## JSON contract (`threads --json`)
 
 The output is an array, with live threads first and then the most recently active. Each item looks like this:
