@@ -278,7 +278,7 @@ test("the preview: a thread's last turns, read from its end", () => {
   const frame = run(ctx, ["--frame", "100x30", "--hide-sidebar", "--search", "invoice"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
   assert.match(frame, /you\s+fix the invoice rounding/);
   assert.match(frame, /✻ claude\s+Rounding now happens per line\./);
-  assert.match(frame, /p hide preview/);
+  assert.match(run(ctx, ["--frame", "160x30", "--hide-sidebar", "--search", "invoice"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""), /p hide preview/);
   // Hidden, the turns go back under the row.
   const off = run(ctx, ["--frame", "100x30", "--hide-sidebar", "--search", "invoice", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
   assert.doesNotMatch(off, /p hide preview/);
@@ -369,14 +369,15 @@ test("c: a chat with Claude about the workspace, told what's in it", (t) => {
   assert.match(chat.context({ ws: null, rows, cmd: "threads" }), /- Billing \(1 threads/);
 });
 
-test("each workspace has its own chat: on top of its list, kept out of the threads", () => {
+test("each workspace has its own chat: c in the footer, kept out of the threads", () => {
   const ctx = home();
   run(ctx, ["ws", "new", "Billing", "--folder", "/work/billing"]);
   const id = JSON.parse(run(ctx, ["ws", "--json"])).find((w) => w.name === "Billing").id;
   // Billing's chat is the existing Claude thread, as far as threads can tell.
   fs.writeFileSync(path.join(ctx.h, ".threads", "chats.json"), JSON.stringify({ [id]: CLAUDE_ID }));
   const frame = run(ctx, ["--frame", "120x24", "--workspace", "Billing", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
-  assert.match(frame, /c\s+Chat about Billing\s+· last talked/);
+  assert.match(frame, /c chat about Billing/);
+  assert.doesNotMatch(frame, /Chat about Billing/, "not a line in the list");
   assert.doesNotMatch(frame, /Invoice rounding/, "the workspace's chat isn't one of its threads");
   const all = JSON.parse(run(ctx, ["--json", "--all"]));
   assert.ok(all.some((r) => r.title === "Chat about Billing"), "listed with --all");

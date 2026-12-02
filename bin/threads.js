@@ -599,7 +599,6 @@ function countWhole(blocks, room) {
 // reopens it, esc (or v, q, ←) goes back to the list.
 const READ_TURNS = 40;
 let reader = null; // { row, turns, top, lines: { w, list } }
-let chatLine = null; // { key, at, last }: the workspace chat line's lookup
 function openReader(r) {
   const turns = core.messages(r, READ_TURNS);
   if (!turns.length) { status = core.ADAPTERS[r.agent] ? "Nothing said in this one yet." : `threads can't read ${r.from || r.agent} chats itself.`; return draw(); }
@@ -750,18 +749,6 @@ function listPane(h, RW) {
   if (review) return reviewPane(h, RW);
   if (picker) return pickerPane(h, RW);
   const all = [];
-  // The workspace's own chat with Claude, on top (c). Looked up when the view changes, not per key.
-  if (!query) {
-    const ws = currentWs(), key = ws ? ws.id : "all";
-    if (!chatLine || chatLine.key !== key || Date.now() - chatLine.at > 5000) {
-      let at = 0;
-      try { at = require("../lib/chat").lastAt(ws); } catch {}
-      chatLine = { key, at: Date.now(), last: at };
-    }
-    const about = ws ? ws.name : "your workspaces";
-    all.push({ text: `  ${c.key("c")}  ${c.accent(`Chat about ${about}`)}  ${c.faint(chatLine.last ? `· last talked ${ago(chatLine.last)} ago` : "· Claude knows what's in it and can move things around")}` });
-    all.push({ text: "" });
-  }
   let last = null;
   const count = new Map();
   for (const r of view) { const b = bucket(r); count.set(b, (count.get(b) || 0) + 1); }
@@ -843,7 +830,7 @@ function footer() {
     return hintsFor([["↑↓", "choose workspace"], ["→", "its threads"], ["n", "new"], ["c", ws ? `chat about ${fit(ws.name, 16)}` : "chat about workspaces"], ...(ws ? [["o", "add threads with Claude"], ["r", "rename"], ["d", "delete"]] : []),
       ["[ ]", "narrower / wider"], ["q", "quit"]]);
   }
-  return hintsFor([["↑↓", "move"], [DATE_KEYS, "by date"], ["enter", "open"], ["v", "read it all"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["c", currentWs() ? `chat about ${fit(currentWs().name, 16)}` : "chat about workspaces"], ["o", currentWs() ? "add threads with Claude" : "sort with Claude"], ["n", "new workspace"],
+  return hintsFor([["↑↓", "move"], [DATE_KEYS, "by date"], ["enter", "open"], ["c", currentWs() ? `chat about ${fit(currentWs().name, 16)}` : "chat about workspaces"], ["v", "read it all"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", currentWs() ? "add threads with Claude" : "sort with Claude"], ["n", "new workspace"],
     ...(W < 64 ? [["←", "workspaces"]] : ui.sidebar === "hidden" ? [["←", "show workspaces"]] : [["←", "workspaces"], ["→", "hide them"]]),
     ["q", "quit"], ["x", "close"], ["l", liveOnly ? "show all" : "running only"],
     ["a", showAll ? "hide copies" : "show copies"]]);
@@ -918,7 +905,6 @@ function chatAbout() {
   enterScreen();
   process.stdin.on("data", onKey);
   status = res.error ? `Couldn't start claude: ${res.error.message}` : "Back from the chat.";
-  chatLine = null;
   wsList = WS.load().workspaces;
   refresh();
   draw();
