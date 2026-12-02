@@ -287,3 +287,11 @@ test("the preview: a thread's last turns, read from its end", () => {
   assert.match(sticky, /you\s+make the header sticky/);
   assert.match(sticky, /◎ codex\s+Done\./);
 });
+
+test("older threads are grouped by month", () => {
+  const frame = run(home(), ["--frame", "100x30", "--hide-sidebar", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  // The made-up chats are from 2 January 2026.
+  const y = new Date().getFullYear();
+  assert.match(frame, y === 2026 ? /JANUARY\b(?! 2026)/ : /JANUARY 2026/);
+  assert.doesNotMatch(frame, /OLDER/);
+});

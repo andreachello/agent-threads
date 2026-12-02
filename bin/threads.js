@@ -333,7 +333,30 @@ function bucket(r) {
   if (r.lastActive >= today) return "Today";
   if (r.lastActive >= today - 86400000) return "Yesterday";
   if (r.lastActive >= today - 6 * 86400000) return "This week";
-  return "Older";
+  // Older ones by month: the rest of this one, then each month by name (and
+  // its year, once it isn't this year's).
+  const d = new Date(r.lastActive);
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return "Earlier this month";
+  const month = d.toLocaleString("en", { month: "long" });
+  return d.getFullYear() === now.getFullYear() ? month : `${month} ${d.getFullYear()}`;
+}
+
+// Shift+↓/↑ (or } and {): to the first thread of the next date section, or
+// back to the start of this one, then of the one before.
+function jumpSection(dir) {
+  if (!view.length) return;
+  const at = (i) => bucket(view[i]);
+  if (dir > 0) {
+    let i = sel;
+    while (i < view.length - 1 && at(i) === at(sel)) i++;
+    if (at(i) !== at(sel)) sel = i;
+  } else {
+    let i = sel;
+    if (i > 0 && at(i - 1) === at(sel)) { while (i > 0 && at(i - 1) === at(sel)) i--; }
+    else if (i > 0) { i--; while (i > 0 && at(i - 1) === at(i)) i--; }
+    sel = i;
+  }
+  status = view[sel] ? `${bucket(view[sel])}` : "";
 }
 
 // ---------- state ----------
@@ -715,7 +738,7 @@ function footer() {
     return hintsFor([["↑↓", "choose workspace"], ["→", "its threads"], ["n", "new"], ...(ws ? [["r", "rename"], ["d", "delete"]] : []),
       ["[ ]", "narrower / wider"], ["q", "quit"]]);
   }
-  return hintsFor([["↑↓", "move"], ["enter", "open"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", "sort with Claude"], ["n", "new workspace"],
+  return hintsFor([["↑↓", "move"], ["⇧↑↓", "by date"], ["enter", "open"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", "sort with Claude"], ["n", "new workspace"],
     ...(W < 64 ? [["←", "workspaces"]] : ui.sidebar === "hidden" ? [["←", "show workspaces"]] : [["←", "workspaces"], ["→", "hide them"]]),
     ["q", "quit"], ["x", "close"], ["l", liveOnly ? "show all" : "running only"],
     ["a", showAll ? "hide copies" : "show copies"]]);
@@ -837,6 +860,8 @@ function deleteWorkspace() {
 
 // ---------- keys ----------
 const UP = [`${ESC}A`, "\x10", "k"], DOWN = [`${ESC}B`, "\x0e", "j"];
+// Shift+↑/↓ as terminals send them (xterm's, then rxvt's), and } {.
+const NEXT_DATE = [`${ESC}1;2B`, `${ESC}b`, "}"], PREV_DATE = [`${ESC}1;2A`, `${ESC}a`, "{"];
 const LEFT = `${ESC}D`, RIGHT = `${ESC}C`;
 
 // One read can hold several keys (fast typing, a paste, a script). Split it into
@@ -934,6 +959,8 @@ function handleKey(k) {
   // focus === "list"
   if (UP.includes(k)) sel = Math.max(0, sel - 1);
   else if (DOWN.includes(k)) sel = Math.min(view.length - 1, sel + 1);
+  else if (NEXT_DATE.includes(k)) jumpSection(1);
+  else if (PREV_DATE.includes(k)) jumpSection(-1);
   else if (k === `${ESC}5~`) sel = Math.max(0, sel - 10);
   else if (k === `${ESC}6~`) sel = Math.min(view.length - 1, sel + 10);
   else if (k === `${ESC}H` || k === `${ESC}1~` || k === "g") sel = 0;
