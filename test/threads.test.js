@@ -345,3 +345,26 @@ test("the preview: the whole last reply, line by line; preview off, none of it",
   assert.doesNotMatch(off, /what changed|Three things|rounding per line/);
   assert.match(off, /\/work\/billing · main/, "where it is, still");
 });
+
+test("c: a chat with Claude about the workspace, told what's in it", (t) => {
+  const ctx = home();
+  run(ctx, ["ws", "new", "Billing", "--folder", "/work/billing"]);
+  const frame = run(ctx, ["--frame", "190x24", "--workspace", "Billing", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(frame, /c chat about Billing/);
+  const all = run(ctx, ["--frame", "190x24", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(all, /c chat about workspaces/);
+  // What Claude is told (in this process, so its settings are put back after).
+  const was = { THREADS_HOME: process.env.THREADS_HOME, HOME: process.env.HOME, THREADS_ENGINE: process.env.THREADS_ENGINE };
+  t.after(() => { for (const [k, v] of Object.entries(was)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+  process.env.THREADS_HOME = path.join(ctx.h, ".threads");
+  process.env.HOME = ctx.h;
+  for (const m of ["../lib/workspaces", "../lib/chat", "../lib/core", "../lib/engine"]) delete require.cache[require.resolve(m)];
+  const core = require("../lib/core"), chat = require("../lib/chat"), WS = require("../lib/workspaces");
+  process.env.THREADS_ENGINE = "off";
+  const rows = core.collect({ limit: 50 });
+  const text = chat.context({ ws: WS.find(WS.load(), "Billing"), rows, cmd: "threads" });
+  assert.match(text, /from the workspace "Billing" \(folders: \/work\/billing\)/);
+  assert.match(text, new RegExp(`claude ${CLAUDE_ID} \\| Invoice rounding`));
+  assert.match(text, /threads ws add <ws\|none> <thread id>/);
+  assert.match(chat.context({ ws: null, rows, cmd: "threads" }), /- Billing \(1 threads/);
+});

@@ -827,10 +827,10 @@ function footer() {
   if (focus === "search") return hintsFor([["type", "to filter"], ["enter", "go to results"], ["esc", "clear search"]]);
   if (focus === "side") {
     const ws = currentWs();
-    return hintsFor([["↑↓", "choose workspace"], ["→", "its threads"], ["n", "new"], ...(ws ? [["o", "add threads with Claude"], ["r", "rename"], ["d", "delete"]] : []),
+    return hintsFor([["↑↓", "choose workspace"], ["→", "its threads"], ["n", "new"], ["c", ws ? `chat about ${fit(ws.name, 16)}` : "chat about workspaces"], ...(ws ? [["o", "add threads with Claude"], ["r", "rename"], ["d", "delete"]] : []),
       ["[ ]", "narrower / wider"], ["q", "quit"]]);
   }
-  return hintsFor([["↑↓", "move"], [DATE_KEYS, "by date"], ["enter", "open"], ["v", "read it all"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", currentWs() ? "add threads with Claude" : "sort with Claude"], ["n", "new workspace"],
+  return hintsFor([["↑↓", "move"], [DATE_KEYS, "by date"], ["enter", "open"], ["v", "read it all"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["c", currentWs() ? `chat about ${fit(currentWs().name, 16)}` : "chat about workspaces"], ["o", currentWs() ? "add threads with Claude" : "sort with Claude"], ["n", "new workspace"],
     ...(W < 64 ? [["←", "workspaces"]] : ui.sidebar === "hidden" ? [["←", "show workspaces"]] : [["←", "workspaces"], ["→", "hide them"]]),
     ["q", "quit"], ["x", "close"], ["l", liveOnly ? "show all" : "running only"],
     ["a", showAll ? "hide copies" : "show copies"]]);
@@ -875,6 +875,31 @@ function leaveScreen() { out.write(`${ESC}?25h${ESC}?1049l`); try { process.stdi
 
 // ---------- actions ----------
 function act(fn) { try { fn(); } catch (e) { status = e.message; } refresh(); draw(); }
+
+// c: a Claude Code chat about the workspace on view (or all of them), which can
+// move threads around with threads' own commands (lib/chat.js).
+function chatAbout() {
+  const ws = currentWs();
+  // How Claude runs threads: by name when that's this program, else by path.
+  let cmd = `${process.execPath} ${__filename}`;
+  try {
+    const onPath = require("child_process").execFileSync("sh", ["-c", "command -v threads"], { encoding: "utf8" }).trim();
+    if (onPath && fs.realpathSync(onPath) === fs.realpathSync(__filename)) cmd = "threads";
+  } catch {}
+  const system = require("../lib/chat").context({ ws, rows, cmd });
+  const cwd = path.dirname(WS.FILE);
+  try { fs.mkdirSync(cwd, { recursive: true }); } catch {}
+  leaveScreen();
+  process.stdin.removeListener("data", onKey);
+  console.log(`Chat about ${ws ? `the ${ws.name} workspace` : "all your threads"} with Claude. Quit it (/exit or Ctrl-D) to come back.\n`);
+  const res = spawnSync("claude", ["--append-system-prompt", system, "--allowedTools", `Bash(${cmd}:*)`, "--name", ws ? `Workspace: ${ws.name}` : "Workspaces"], { cwd, stdio: "inherit" });
+  enterScreen();
+  process.stdin.on("data", onKey);
+  status = res.error ? `Couldn't start claude: ${res.error.message}` : "Back from the chat.";
+  wsList = WS.load().workspaces;
+  refresh();
+  draw();
+}
 
 function resume(r) {
   if (r.live.length) { status = `Already running (pid ${r.live[0].pid}). Switch to its window, or press x to close it.`; return draw(); }
@@ -1040,6 +1065,7 @@ function handleKey(k) {
   if (k === "o") return startSort();
   if (k === "s") { toggleSidebar(); return draw(); }
   if (k === "p") { togglePreview(); return draw(); }
+  if (k === "c") return chatAbout();
   if (k === "[" || k === "]") { resizeSidebar(k === "[" ? -2 : 2); return draw(); }
 
   if (focus === "side") {
