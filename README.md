@@ -7,7 +7,7 @@ npm install -g agent-threads
 threads
 ```
 
-In the screen, the bottom shows the last few turns of the thread you're on, and follows you as you move with ↑/↓, so you can skim many chats without opening any. `p` hides it or shows it again. Threads are grouped by date (today, yesterday, this week, then by month); Shift+↓ and Shift+↑ (or `}` and `{`) jump a group at a time.
+In the screen, the bottom shows the last few turns of the thread you're on, and follows you as you move with ↑/↓, so you can skim many chats without opening any. `p` hides it or shows it again. Threads are grouped by date (today, yesterday, this week, then by month); Shift+↓ and Shift+↑ (or `}` and `{`) jump a group at a time. Apple's Terminal doesn't pass Shift+↓/↑ on unless a profile key sends them (`\033[1;2B` and `\033[1;2A`), so there `}` and `{` are the keys.
 
 You can use it as:
 
