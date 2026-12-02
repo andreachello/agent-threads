@@ -495,28 +495,11 @@ function metaOf(r) {
     : r.resume ? "enter to reopen" : r.url ? "enter to open in the browser" : r.from ? `open it in ${r.from}` : `${r.agent} can't reopen this`;
   return [tilde(r.cwd) || "?", r.branch !== "HEAD" && r.branch, ws, r.origin !== "you" && ORIGIN[r.origin], state].filter(Boolean).join(" · ");
 }
+// Under the selected thread: where it is and what it's doing, one line. What
+// was said is the preview's (p) and the reader's (v), not the list's.
 function expanded(r, RW) {
-  const ind = "        ", w = Math.max(10, RW - ind.length - 10);
-  const pre = (label, i) => ind + (i ? " ".repeat(9) : label + " ");
-  // The last thing said each way, in full: the reply's whole last turn when the
-  // agent's words can be read here, wrapped, as long as the screen allows.
-  const turns = core.ADAPTERS[r.agent] ? core.messages(r, 2) : [];
-  const said = turns.length && turns[turns.length - 1].who === "agent" ? turns[turns.length - 1].text : r.lastSaid;
-  const asked = (turns.find((t) => t.who === "you") || {}).text || r.lastPrompt;
-  const flat = (t) => String(t || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
-  const room = Math.max(4, H - 16);
-  // Line by line as written (lists stay lists), blank lines dropped to save room.
-  const all = [];
-  for (const para of String(said || "").replace(/\*\*/g, "").split("\n")) if (para.trim()) all.push(...wrap(para.trim().replace(/\s+/g, " "), w, Infinity));
-  const reply = all.length ? all.slice(0, room) : [c.faint(r.live.length ? "(no reply yet)" : "—")];
-  if (all.length > room) reply[room - 1] = fit(reply[room - 1], w - 18) + c.faint("  v reads it all");
-  const you = c.faint(pad("you", 8)), them = agentColor(r.agent)(pad(`${markOf(r.agent)[0]} ${r.agent}`, 8));
-  return [
-    ind + c.faint(fit(metaOf(r), RW - ind.length - 1)),
-    ...(flat(asked) ? wrap(flat(asked), w, 3) : [c.faint("—")]).map((l, i) => pre(you, i) + l),
-    // The name here, beside its mark, so the marks are learned where they're used.
-    ...reply.map((l, i) => pre(them, i) + l),
-  ];
+  const ind = "        ";
+  return [ind + c.faint(fit(metaOf(r), RW - ind.length - 1))];
 }
 const ORIGIN = { copy: "copied from another agent", app: "started by an app", automated: "automated run" };
 
@@ -576,7 +559,18 @@ function previewPane(h, RW) {
     // newest as long as there's room for (v reads them all in full).
     const blocks = turns.map((t, ti) => {
       const label = t.who === "you" ? c.faint(pad("you", labelW)) : agentColor(r.agent)(pad(`${markOf(r.agent)[0]} ${r.agent}`, labelW));
-      return wrap(t.text.replace(/\*\*/g, "").replace(/\s+/g, " "), w, ti === turns.length - 1 ? Math.max(4, h - 1) : 4).map((l, i) => ` ${i ? " ".repeat(labelW) : label} ${l}`);
+      const text = t.text.replace(/\*\*/g, "");
+      // The newest in full, line by line as written (lists stay lists), as far
+      // as the pane goes; earlier ones run together, up to 4 lines.
+      let lines;
+      if (ti === turns.length - 1) {
+        const all = [];
+        for (const para of text.split("\n")) if (para.trim()) all.push(...wrap(para.trim().replace(/\s+/g, " "), w, Infinity));
+        const room = Math.max(4, h - 1);
+        lines = all.slice(0, room);
+        if (all.length > room) lines[room - 1] = fit(lines[room - 1], w - 18) + c.faint("  v reads it all");
+      } else lines = wrap(text.replace(/\s+/g, " "), w, 4);
+      return lines.map((l, i) => ` ${i ? " ".repeat(labelW) : label} ${l}`);
     });
     const room = h - 1, shown = [];
     for (let i = blocks.length - 1; i >= 0 && shown.length + blocks[i].length <= room; i--) shown.unshift(...blocks[i]);
