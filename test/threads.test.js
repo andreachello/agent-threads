@@ -116,3 +116,91 @@ test("works when the engine is missing or broken", () => {
   const rows = json(ctx);
   assert.ok(rows.some((r) => r.id === CLAUDE_ID));
 });
+
+// ---------- Gemini CLI and opencode ----------
+const GEM_ID = "33333333-3333-4333-8333-333333333333";
+const GEM_OLD = "44444444-4444-4444-8444-444444444444";
+const OC_ID = "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+const OC_OLD = "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+function moreAgents(ctx) {
+  const { h } = ctx;
+  const proj = path.join(h, ".gemini", "tmp", "billing");
+  fs.mkdirSync(path.join(proj, "chats"), { recursive: true });
+  fs.writeFileSync(path.join(proj, ".project_root"), "/work/billing\n");
+  fs.writeFileSync(path.join(proj, "chats", "session-2026-01-03T10-00-33333333.jsonl"),
+    line({ sessionId: GEM_ID, startTime: "2026-01-03T10:00:00Z", lastUpdated: "2026-01-03T10:00:00Z", kind: "main" }) +
+    line({ id: "m0", timestamp: "2026-01-03T10:00:00Z", type: "user", content: [{ text: "<session_context>\nsetup\n</session_context>" }] }) +
+    line({ id: "m1", timestamp: "2026-01-03T10:00:05Z", type: "user", content: [{ text: "add a tax column" }] }) +
+    line({ id: "m2", timestamp: "2026-01-03T10:00:09Z", type: "gemini", content: "Added the tax column." }) +
+    line({ $set: { lastUpdated: "2026-01-03T10:00:09Z" } }));
+  fs.writeFileSync(path.join(proj, "chats", "session-2025-12-01T09-00-44444444.json"), JSON.stringify({
+    sessionId: GEM_OLD, startTime: "2025-12-01T09:00:00Z", lastUpdated: "2025-12-01T09:01:00Z",
+    messages: [{ id: "a", timestamp: "2025-12-01T09:00:00Z", type: "user", content: "older gemini chat" },
+      { id: "b", timestamp: "2025-12-01T09:01:00Z", type: "gemini", content: "An answer." }],
+  }));
+
+  const oc = path.join(h, ".local", "share", "opencode");
+  fs.mkdirSync(oc, { recursive: true });
+  let sqlite = false;
+  try {
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(path.join(oc, "opencode.db"));
+    db.exec(`CREATE TABLE session_v2 (id TEXT, directory TEXT, title TEXT, slug TEXT, parent_id TEXT, time_created INTEGER, time_updated INTEGER, time_archived INTEGER);
+             CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT);`);
+    db.prepare("INSERT INTO session_v2 VALUES (?, ?, ?, ?, NULL, ?, ?, NULL)").run(OC_ID, "/work/site", null, "glowing-star", 1767430000000, 1767430060000);
+    db.prepare("INSERT INTO session_v2 VALUES (?, ?, NULL, ?, NULL, ?, ?, NULL)").run("ses_empty", "/work/site", "kind-tiger", 1767430000000, 1767430000000);
+    const msg = db.prepare("INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)");
+    msg.run("m1", OC_ID, "model-switched", 1, 1767430000000, "{}");
+    msg.run("m2", OC_ID, "user", 2, 1767430010000, JSON.stringify({ text: "<system_instruction>\nYou are in an app.\n</system_instruction>\nmake the footer smaller" }));
+    msg.run("m3", OC_ID, "assistant", 3, 1767430060000, JSON.stringify({ content: [{ type: "tool", name: "read" }, { type: "text", text: "The footer is smaller now." }] }));
+    db.close();
+    sqlite = true;
+  } catch {}
+  const st = path.join(oc, "storage");
+  const put = (rel, o) => { fs.mkdirSync(path.dirname(path.join(st, rel)), { recursive: true }); fs.writeFileSync(path.join(st, rel), JSON.stringify(o)); };
+  put(`session/proj1/${OC_OLD}.json`, { id: OC_OLD, directory: "/work/old", title: "Old opencode chat", time: { created: 1764000000000, updated: 1764000060000 } });
+  put(`message/${OC_OLD}/msg_1.json`, { id: "msg_1", sessionID: OC_OLD, role: "user", time: { created: 1764000000000 } });
+  put(`part/msg_1/prt_1.json`, { id: "prt_1", messageID: "msg_1", type: "text", text: "rename the old module" });
+  put(`message/${OC_OLD}/msg_2.json`, { id: "msg_2", sessionID: OC_OLD, role: "assistant", time: { created: 1764000060000 } });
+  put(`part/msg_2/prt_2.json`, { id: "prt_2", messageID: "msg_2", type: "text", text: "Renamed it." });
+  return sqlite;
+}
+
+test("Gemini CLI: new and old chat files, resumable by id", () => {
+  const ctx = home();
+  moreAgents(ctx);
+  const rows = json(ctx, ["--agent", "gemini"]);
+  const g = rows.find((r) => r.id === GEM_ID);
+  assert.strictEqual(g.title, "add a tax column", "Gemini's own setup text isn't a title");
+  assert.strictEqual(g.lastSaid, "Added the tax column.");
+  assert.strictEqual(g.cwd, "/work/billing");
+  assert.deepStrictEqual(g.resumeArgv, ["gemini", "--resume", GEM_ID]);
+  assert.strictEqual(rows.find((r) => r.id === GEM_OLD).lastSaid, "An answer.");
+});
+
+test("opencode: SQLite and the older JSON store, resumable by id", () => {
+  const ctx = home();
+  const sqlite = moreAgents(ctx);
+  const rows = json(ctx, ["--agent", "opencode"]);
+  if (sqlite) {
+    const o = rows.find((r) => r.id === OC_ID);
+    assert.strictEqual(o.title, "make the footer smaller", "an app's instructions aren't a title");
+    assert.strictEqual(o.lastSaid, "The footer is smaller now.");
+    assert.strictEqual(o.origin, "you");
+    assert.deepStrictEqual(o.resumeArgv, ["opencode", "-s", OC_ID]);
+    assert.ok(!rows.some((r) => r.id === "ses_empty"), "a chat where nothing was said is skipped");
+  }
+  const old = rows.find((r) => r.id === OC_OLD);
+  assert.strictEqual(old.title, "Old opencode chat");
+  assert.strictEqual(old.lastPrompt, "rename the old module");
+  assert.strictEqual(old.lastSaid, "Renamed it.");
+});
+
+test("workspaces work across all four agents", () => {
+  const ctx = home();
+  moreAgents(ctx);
+  run(ctx, ["ws", "new", "Billing", "--folder", "/work/billing"]);
+  const inWs = json(ctx, ["--workspace", "Billing"]).map((r) => r.agent).sort();
+  assert.deepStrictEqual([...new Set(inWs)], ["claude", "gemini"]);
+});

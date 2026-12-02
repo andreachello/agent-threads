@@ -1,6 +1,6 @@
 {
   "name": "agent-threads",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Every AI coding session on this machine (Claude Code, Codex, …) in one list: find, reopen, close and group them. A CLI, a JSON interface and a Node library.",
   "keywords": [
     "claude-code",

@@ -248,7 +248,7 @@ if (!FRAME && (flag("--list") || flag("--json") || !process.stdin.isTTY || !proc
       const mark = r.live.length ? "●" : "○";
       const self = r.live.some((p) => mine.has(p.pid)) ? " (this session)" : "";
       const mem = r.live.length ? `  [${memOf(r).text}, pid ${r.live.map((p) => p.pid).join(",")}]${self}` : "";
-      console.log(`${mark} ${r.agent.padEnd(6)} ${project(r.cwd).padEnd(18).slice(0, 18)} ${ago(r.lastActive).padStart(4)}  ${r.title.slice(0, 70)}${r.origin !== "you" ? ` [${r.origin}]` : ""}${r.workspace ? `  {${r.workspace.name}}` : ""}${mem}`);
+      console.log(`${mark} ${r.agent.padEnd(8)} ${project(r.cwd).padEnd(18).slice(0, 18)} ${ago(r.lastActive).padStart(4)}  ${r.title.slice(0, 70)}${r.origin !== "you" ? ` [${r.origin}]` : ""}${r.workspace ? `  {${r.workspace.name}}` : ""}${mem}`);
       console.log(`    id ${r.id}${r.lastSaid ? `  · ${r.lastSaid.slice(0, 80)}` : ""}`);
     }
   }
@@ -281,7 +281,7 @@ const c = {
   faint: sgr("38;5;244", "39"), rule: sgr("38;5;238", "39"),
   key: sgr("38;5;252", "39"), sel: sgr("48;5;236", "49"), accent: sgr("38;5;111", "39"),
 };
-const AGENT_COLOR = { claude: sgr("38;5;173", "39"), codex: sgr("38;5;110", "39") };
+const AGENT_COLOR = { claude: sgr("38;5;173", "39"), codex: sgr("38;5;110", "39"), gemini: sgr("38;5;75", "39"), opencode: sgr("38;5;250", "39") };
 const agentColor = (a) => AGENT_COLOR[a] || c.faint;
 const tilde = (p) => (p && p.startsWith(require("os").homedir()) ? "~" + p.slice(require("os").homedir().length) : p || "");
 const visible = (s) => chars(String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")).length;
