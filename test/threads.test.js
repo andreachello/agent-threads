@@ -257,7 +257,9 @@ require("readline").createInterface({ input: process.stdin }).on("line", (l) => 
   const result = method === "connect" ? { protocol: 1, access: "all" }
     : { total: 2, threads: [
         { id: "claude-code:${CLAUDE_ID}", runtime: "claude-code", title: "", folder: "", at: 1, thread: "th_1", apps: ["Terminal"] },
-        { id: "chatgpt:c-9", runtime: "chatgpt", title: "Plan a trip", folder: "", at: 1767312000000, apps: [] } ] };
+        { id: "chatgpt:c-9", runtime: "chatgpt", title: "Plan a trip", folder: "", at: 1767312000000, apps: [] },
+        // Enough more that the answer is well over a pipe's 64 KB.
+        ...Array.from({ length: 1500 }, (_, i) => ({ id: "cursor:c" + i, runtime: "cursor", name: "Cursor", title: "a chat about the thing number " + i, folder: "/work/x", at: 1, apps: [] })) ] };
   process.stdout.write(JSON.stringify({ id, result }) + "\\n");
 });
 `, { mode: 0o755 });
@@ -268,4 +270,5 @@ require("readline").createInterface({ input: process.stdin }).on("line", (l) => 
   assert.strictEqual(web.agent, "chatgpt");
   assert.strictEqual(web.url, "https://chatgpt.com/c/c-9");
   assert.strictEqual(rows.find((r) => r.id === CLAUDE_ID).thread, "th_1");
+  assert.ok(json(ctx, ["--all", "-n", "5000"]).filter((r) => r.agent === "cursor").length >= 300, "all of a big answer arrives");
 });
