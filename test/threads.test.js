@@ -219,3 +219,26 @@ test("Codex: a compressed rollout (.jsonl.zst) is read, and remembered", (t) => 
   assert.ok(fs.existsSync(path.join(ctx.h, ".threads", "codex-compressed.json")));
   assert.strictEqual(json(ctx).find((r) => r.id === CODEX_ID).title, "make the header sticky", "the same from what was kept");
 });
+
+test("an engine's import, and a web chat that opens by its url", () => {
+  const ctx = home({ engine: [] });
+  // An engine that imports: it keeps what it was given and lists it after.
+  const kept = path.join(ctx.h, "kept.json");
+  fs.writeFileSync(ctx.env.THREADS_ENGINE, `#!/bin/sh
+if [ "$1" = import ]; then
+  echo '[{"agent":"chatgpt","label":"ChatGPT","id":"c-1","title":"Plan a trip","lastActive":1767312000000,"url":"https://chatgpt.com/c/c-1"}]' > "${kept}"
+  echo '{"chats":1,"name":"ChatGPT"}'; exit 0
+fi
+printf '{"chats":%s}' "$(cat "${kept}" 2>/dev/null || echo '[]')"
+`, { mode: 0o755 });
+  assert.match(run(ctx, ["import", path.join(ctx.h, "export.zip")]), /Imported 1 chat from ChatGPT/);
+  const c = json(ctx).find((r) => r.id === "c-1");
+  assert.strictEqual(c.agent, "chatgpt");
+  assert.strictEqual(c.url, "https://chatgpt.com/c/c-1");
+  assert.strictEqual(c.resume, null);
+});
+
+test("import without an engine says so", () => {
+  const ctx = home();
+  assert.throws(() => run(ctx, ["import", "x.zip"]), /no engine/);
+});

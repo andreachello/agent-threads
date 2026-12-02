@@ -36,7 +36,20 @@ The engine prints JSON on stdout:
 
 - Chats that share a `thread` are in the same workspace: move one and the others follow.
 - Chats from agents `threads` has no reader for are listed with what the engine gives. They can't be reopened from here.
+- A chat with a `url` (one on a website) opens in the browser with Enter.
+- An engine may also take `import <file>`: `threads import <file>` hands it the file, and it prints JSON like `{ "chats": 12, "name": "ChatGPT" }`, or fails with a message on stderr.
+
 - The answer is kept in `~/.threads/engine.json` and asked for again in the background when it's more than 30 s old, so a slow engine doesn't slow the screen down.
+
+### Claude desktop, claude.ai and ChatGPT
+
+Their chats live on the sites' servers (the ChatGPT app's local copy is encrypted), so they're brought in from each site's own export, through an engine that can import them:
+
+1. **claude.ai** (and the Claude desktop app): Settings → Privacy → Export data. **ChatGPT** (and its app): Settings → Data controls → Export data.
+2. A download link arrives by email. Save the zip.
+3. `threads import ~/Downloads/<the export>.zip`
+
+The chats then show in `threads`, and Enter opens one on the site. A new export of the same site replaces the last one.
 
 ## Agents
 

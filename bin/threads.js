@@ -14,6 +14,8 @@
 //     --workspace Billing       only threads in that workspace ("none": in no workspace)
 //     -n 50                     how many closed threads to read per agent (default 300)
 //   threads --agents            list the agents threads knows
+//   threads import <file>       bring chats in through the engine, e.g. claude.ai's or
+//                               ChatGPT's "Export data" zip (needs an engine; see README)
 //   threads --close <id|pid>…   close running sessions (SIGTERM); previews stay
 //
 // Workspaces group threads; a thread is in one by hand, or by its folder.
@@ -49,8 +51,8 @@ if (flag("-h") || flag("--help")) {
 if (flag("--agents")) {
   for (const a of Object.values(core.ADAPTERS)) console.log(`${a.name.padEnd(14)} ${a.label}`);
   const seen = new Map();
-  for (const ch of core.engine.chats() || []) { const a = ch.agent; if (a && !core.ADAPTERS[a]) seen.set(a, ch.label || a); }
-  for (const [a, label] of seen) console.log(`${a.padEnd(14)} ${label} (from the engine: titles only, can't reopen)`);
+  for (const ch of core.engine.chats() || []) { const a = ch.agent; if (a && !core.ADAPTERS[a]) seen.set(a, { label: ch.label || a, web: seen.get(a)?.web || !!ch.url }); }
+  for (const [a, { label, web }] of seen) console.log(`${a.padEnd(14)} ${label} (from the engine: titles only, ${web ? "opens in the browser" : "can't reopen"})`);
   process.exit(0);
 }
 
@@ -111,6 +113,17 @@ const positional = (from) => {
   }
   return outArgs;
 };
+
+if (args[0] === "import") {
+  const file = args[1];
+  if (!file) { console.error("threads import <file>: an export zip, or chat files"); process.exit(2); }
+  try {
+    const got = core.engine.importFile(path.resolve(file));
+    const n = got.chats ?? got.count ?? null;
+    console.log(`Imported${n != null ? ` ${n} chat${n === 1 ? "" : "s"}` : ""}${got.name ? ` from ${got.name}` : ""}. They're in \`threads\` now.`);
+    process.exit(0);
+  } catch (e) { console.error(`threads import: ${e.message}`); process.exit(1); }
+}
 
 if (args[0] === "ws" || args[0] === "workspace" || args[0] === "workspaces") {
   const [sub, ...rest] = positional(1);
@@ -232,7 +245,7 @@ if (!FRAME && (flag("--list") || flag("--json") || !process.stdin.isTTY || !proc
   if (flag("--json")) {
     console.log(JSON.stringify(rows.map((r) => ({
       agent: r.agent, id: r.id, origin: r.origin,
-      thread: r.thread || null, app: r.app || null,
+      thread: r.thread || null, app: r.app || null, url: r.url || null,
       workspace: r.workspace ? r.workspace.name : null, workspaceId: r.workspace ? r.workspace.id : null, project: project(r.cwd), cwd: r.cwd, branch: r.branch, title: r.title,
       lastPrompt: r.lastPrompt, lastSaid: r.lastSaid, lastActive: new Date(r.lastActive).toISOString(),
       minutesSinceActive: idleMin(r), file: r.file,
@@ -430,7 +443,7 @@ function expanded(r, RW) {
   const ind = "        ", w = RW - ind.length - 9;
   const ws = r.workspace ? `in ${r.workspace.name}${r.workspace.how === "folder" ? " (by folder)" : ""}` : "";
   const state = r.live.length ? `running${r.app ? ` in ${r.app}` : ""} · pid ${r.live.map((p) => p.pid).join(",")} · ${memOf(r).text}`
-    : r.resume ? "enter to reopen" : r.from ? `open it in ${r.from}` : `${r.agent} can't reopen this`;
+    : r.resume ? "enter to reopen" : r.url ? "enter to open in the browser" : r.from ? `open it in ${r.from}` : `${r.agent} can't reopen this`;
   const meta = [tilde(r.cwd) || "?", r.branch !== "HEAD" && r.branch, ws, r.origin !== "you" && ORIGIN[r.origin], state].filter(Boolean).join(" · ");
   return [
     ind + c.faint(fit(meta, RW - ind.length - 1)),
@@ -649,6 +662,12 @@ function act(fn) { try { fn(); } catch (e) { status = e.message; } refresh(); dr
 
 function resume(r) {
   if (r.live.length) { status = `Already running (pid ${r.live[0].pid}). Switch to its window, or press x to close it.`; return draw(); }
+  if (!r.resume && r.url) {
+    const opener = process.platform === "darwin" ? "open" : "xdg-open";
+    const res = spawnSync(opener, [r.url], { stdio: "ignore" });
+    status = res.error || res.status ? `Couldn't open ${r.url}` : `Opened “${fit(tidyTitle(r.title), 50)}” in your browser.`;
+    return draw();
+  }
   if (!r.resume) { status = r.from ? `Open this one in ${r.from}; threads can't reopen it from here.` : `${r.agent} can't reopen this one from here.`; return draw(); }
   const cwd = r.resume.cwd && fs.existsSync(r.resume.cwd) ? r.resume.cwd : null;
   if (!cwd) { status = `Its folder is gone: ${r.resume.cwd || "unknown"}`; return draw(); }
