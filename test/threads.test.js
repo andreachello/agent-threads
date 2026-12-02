@@ -330,3 +330,15 @@ test("v reads a thread in full, paragraphs and all", () => {
   assert.match(frame, /\n\s*\n\s+Second paragraph\./, "paragraphs kept");
   assert.match(frame, /enter reopen it/);
 });
+
+test("under the selected thread: the whole last reply, line by line", () => {
+  const ctx = home();
+  const proj = path.join(ctx.h, ".claude", "projects", "-work-billing");
+  fs.appendFileSync(path.join(proj, `${CLAUDE_ID}.jsonl`),
+    line({ type: "user", cwd: "/work/billing", timestamp: "2026-01-02T10:02:00Z", message: { role: "user", content: "what changed?" } }) +
+    line({ type: "assistant", cwd: "/work/billing", timestamp: "2026-01-02T10:03:00Z", message: { role: "assistant", content: [{ type: "text", text: "Three things changed, each written out in full so the reply runs well past the width of one line:\n- rounding per line\n- totals in cents\n- tax last" }] } }));
+  const frame = run(ctx, ["--frame", "90x30", "--hide-sidebar", "--no-preview", "--search", "invoice"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(frame, /you\s+what changed\?/);
+  assert.match(frame, /Three things changed/);
+  assert.match(frame, /\n\s+- rounding per line\n\s+- totals in cents\n\s+- tax last/);
+});

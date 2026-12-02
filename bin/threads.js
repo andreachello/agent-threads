@@ -496,13 +496,26 @@ function metaOf(r) {
   return [tilde(r.cwd) || "?", r.branch !== "HEAD" && r.branch, ws, r.origin !== "you" && ORIGIN[r.origin], state].filter(Boolean).join(" · ");
 }
 function expanded(r, RW) {
-  const ind = "        ", w = RW - ind.length - 9;
-  const meta = metaOf(r);
+  const ind = "        ", w = Math.max(10, RW - ind.length - 10);
+  const pre = (label, i) => ind + (i ? " ".repeat(9) : label + " ");
+  // The last thing said each way, in full: the reply's whole last turn when the
+  // agent's words can be read here, wrapped, as long as the screen allows.
+  const turns = core.ADAPTERS[r.agent] ? core.messages(r, 2) : [];
+  const said = turns.length && turns[turns.length - 1].who === "agent" ? turns[turns.length - 1].text : r.lastSaid;
+  const asked = (turns.find((t) => t.who === "you") || {}).text || r.lastPrompt;
+  const flat = (t) => String(t || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  const room = Math.max(4, H - 16);
+  // Line by line as written (lists stay lists), blank lines dropped to save room.
+  const all = [];
+  for (const para of String(said || "").replace(/\*\*/g, "").split("\n")) if (para.trim()) all.push(...wrap(para.trim().replace(/\s+/g, " "), w, Infinity));
+  const reply = all.length ? all.slice(0, room) : [c.faint(r.live.length ? "(no reply yet)" : "—")];
+  if (all.length > room) reply[room - 1] = fit(reply[room - 1], w - 18) + c.faint("  v reads it all");
+  const you = c.faint(pad("you", 8)), them = agentColor(r.agent)(pad(`${markOf(r.agent)[0]} ${r.agent}`, 8));
   return [
-    ind + c.faint(fit(meta, RW - ind.length - 1)),
-    ind + c.faint(pad("you", 8)) + " " + (fit(r.lastPrompt, w) || c.faint("—")),
+    ind + c.faint(fit(metaOf(r), RW - ind.length - 1)),
+    ...(flat(asked) ? wrap(flat(asked), w, 3) : [c.faint("—")]).map((l, i) => pre(you, i) + l),
     // The name here, beside its mark, so the marks are learned where they're used.
-    ind + agentColor(r.agent)(pad(`${markOf(r.agent)[0]} ${r.agent}`, 8)) + " " + (fit(r.lastSaid, w) || c.faint(r.live.length ? "(no reply yet)" : "—")),
+    ...reply.map((l, i) => pre(them, i) + l),
   ];
 }
 const ORIGIN = { copy: "copied from another agent", app: "started by an app", automated: "automated run" };
