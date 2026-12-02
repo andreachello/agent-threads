@@ -242,3 +242,30 @@ test("import without an engine says so", () => {
   const ctx = home();
   assert.throws(() => run(ctx, ["import", "x.zip"]), /no engine/);
 });
+
+test("Soba, through its SDK: connect once, then its chats are listed", (t) => {
+  try { require.resolve("@soba-so/sdk/local"); } catch { return t.skip("no @soba-so/sdk"); }
+  const ctx = home();
+  delete ctx.env.THREADS_ENGINE;
+  ctx.env.PATH = "/usr/bin:/bin";
+  ctx.env.SOBA_HOME = path.join(ctx.h, ".soba");
+  fs.mkdirSync(path.join(ctx.env.SOBA_HOME, "bin"), { recursive: true });
+  // A stand-in for Soba's soba-threads: a line of JSON in, a line out.
+  fs.writeFileSync(path.join(ctx.env.SOBA_HOME, "bin", "soba-threads"), `#!${process.execPath}
+require("readline").createInterface({ input: process.stdin }).on("line", (l) => {
+  const { id, method } = JSON.parse(l);
+  const result = method === "connect" ? { protocol: 1, access: "all" }
+    : { total: 2, threads: [
+        { id: "claude-code:${CLAUDE_ID}", runtime: "claude-code", title: "", folder: "", at: 1, thread: "th_1", apps: ["Terminal"] },
+        { id: "chatgpt:c-9", runtime: "chatgpt", title: "Plan a trip", folder: "", at: 1767312000000, apps: [] } ] };
+  process.stdout.write(JSON.stringify({ id, result }) + "\\n");
+});
+`, { mode: 0o755 });
+  assert.ok(!json(ctx).some((r) => r.agent === "chatgpt"), "nothing from Soba before connecting");
+  assert.match(run(ctx, ["connect"]), /Connected/);
+  const rows = json(ctx);
+  const web = rows.find((r) => r.id === "c-9");
+  assert.strictEqual(web.agent, "chatgpt");
+  assert.strictEqual(web.url, "https://chatgpt.com/c/c-9");
+  assert.strictEqual(rows.find((r) => r.id === CLAUDE_ID).thread, "th_1");
+});

@@ -40,13 +40,23 @@ The engine prints JSON on stdout:
 - An engine may also take `import <file>`: `threads import <file>` hands it the file, and it prints JSON like `{ "chats": 12, "name": "ChatGPT" }`, or fails with a message on stderr.
 - The answer is kept in `~/.threads/engine.json` and asked for again in the background when it's more than 30 s old, so a slow engine doesn't slow the screen down.
 
+### Soba
+
+[Soba](https://soba.so) reads the chats of every AI app on your computer (Cursor, Windsurf, Antigravity, Claude Cowork, LM Studio and more, plus claude.ai and ChatGPT exports you give it), and knows when one conversation went on in another agent. If the Soba app is installed, threads can list what it knows:
+
+```sh
+threads connect      # Soba asks you, in its app; answer there
+```
+
+Soba is used only after you say yes, and you can take that back in Soba at any time; threads then stops using it. It's read through Soba's SDK (`@soba-so/sdk`, installed with threads as an optional dependency; it isn't open source). Nothing leaves your computer. `THREADS_ENGINE` still wins over Soba, and Soba over a `threads-engine` on the PATH.
+
 ### Claude desktop, claude.ai and ChatGPT
 
 Their chats live on the sites' servers (the ChatGPT app's local copy is encrypted), so they're brought in from each site's own export, through an engine that can import them:
 
 1. **claude.ai** (and the Claude desktop app): Settings → Privacy → Export data. **ChatGPT** (and its app): Settings → Data controls → Export data.
 2. A download link arrives by email. Save the zip.
-3. `threads import ~/Downloads/<the export>.zip`
+3. `threads import ~/Downloads/<the export>.zip`, or, with Soba, import it in the Soba app
 
 The chats then show in `threads`, and Enter opens one on the site. A new export of the same site replaces the last one.
 

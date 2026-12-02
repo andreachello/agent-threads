@@ -14,6 +14,7 @@
 //     --workspace Billing       only threads in that workspace ("none": in no workspace)
 //     -n 50                     how many closed threads to read per agent (default 300)
 //   threads --agents            list the agents threads knows
+//   threads connect             let threads read every chat Soba knows (you answer in Soba)
 //   threads import <file>       bring chats in through the engine, e.g. claude.ai's or
 //                               ChatGPT's "Export data" zip (needs an engine; see README)
 //   threads --close <id|pid>…   close running sessions (SIGTERM); previews stay
@@ -113,6 +114,15 @@ const positional = (from) => {
   }
   return outArgs;
 };
+
+if (args[0] === "connect") {
+  console.log("Asking Soba: answer in the Soba app.");
+  try {
+    const said = core.engine.connectSoba();
+    console.log(said.access === "folder" ? `Connected, for ${said.folder} only.` : "Connected: threads now lists every chat Soba knows.");
+    process.exit(0);
+  } catch (e) { console.error(`threads connect: ${e.message}`); process.exit(1); }
+}
 
 if (args[0] === "import") {
   const file = args[1];
