@@ -1,0 +1,134 @@
+# agent-threads
+
+Every AI coding session on this machine, across agents, in one list: Claude Code and Codex today, with more to come. Find an old conversation, see which ones are running and how much memory they use, close the idle ones, reopen one in the right folder, and group them into workspaces.
+
+```sh
+npm install -g agent-threads
+threads
+```
+
+You can use it as:
+
+- **a CLI**, `threads`: an interactive screen, plus `--list`, `--json` and `--close`. Run `threads --help` to see the options.
+- **a stable JSON interface** that agent development environments can read without knowing any agent's file formats.
+- **a Node library**: `require("agent-threads")` gives you `collect`, `close` and `resumeLine`.
+
+It only reads each agent's own files. It changes only two things: it closes a running session (SIGTERM) when you ask it to, and it keeps its own workspaces in `~/.threads`. Node 18 or later, on macOS or Linux. No dependencies.
+
+## Engines (optional)
+
+An engine is any program that knows more about your chats than the agents' own files say: one id for a conversation that was carried from one agent to another, which app a chat is open in, or chats from agents `threads` can't read. If a `threads-engine` command is on your PATH (or `THREADS_ENGINE=<path>` names one), `threads` runs it and joins in what it says. Without one, `threads` works on its own. `THREADS_ENGINE=off` turns it off.
+
+The engine prints JSON on stdout:
+
+```jsonc
+{ "chats": [ {
+  "agent": "claude",              // threads' agent name: claude, codex, cursor, …
+  "id": "6f6852c1-…",             // the agent's own session id
+  "thread": "th_71bc…",           // optional: shared by a chat and its copies in other agents
+  "title": "Invoice rounding",    // optional
+  "cwd": "/Users/me/billing",     // optional
+  "lastActive": 1767312000000,    // optional, ms epoch
+  "app": "Terminal",              // optional: the app it's open in now
+  "label": "Cursor"               // optional: the agent's display name
+} ] }
+```
+
+- Chats that share a `thread` are in the same workspace: move one and the others follow.
+- Chats from agents `threads` has no reader for are listed with what the engine gives. They can't be reopened from here.
+- The answer is kept in `~/.threads/engine.json` and asked for again in the background when it's more than 30 s old, so a slow engine doesn't slow the screen down.
+
+## Agents
+
+| Agent | `agent` | Reads | Live detection | Resume |
+|---|---|---|---|---|
+| Claude Code | `claude` | `~/.claude/projects/*/<id>.jsonl` | `~/.claude/sessions/<pid>.json` | `claude -r <id>` |
+| Codex | `codex` | `~/.codex/sessions/**/rollout-*.jsonl`, names from `session_index.jsonl` | `codex` processes, matched by the open transcript, then by folder and start time | `codex resume <id>` |
+
+Planned: Gemini CLI (`~/.gemini/tmp`), Cursor Agent (`~/.cursor/chats`) and opencode (`~/.local/share/opencode`).
+
+## JSON contract (`threads --json`)
+
+The output is an array, with live threads first and then the most recently active. Each item looks like this:
+
+```jsonc
+{
+  "agent": "claude",              // adapter name
+  "id": "6f6852c1-…",             // the agent's own session id
+  "origin": "you",                // you | copy | app | automated (see below)
+  "thread": "th_71bc0cdee58beb8528", // the engine's thread id, or null
+  "app": "Terminal",              // app a running thread is open in, from the engine, or null
+  "workspace": "Billing",           // workspace name, or null
+  "workspaceId": "k3x9q2",        // stable id, or null
+  "project": "ai",                // basename of cwd
+  "cwd": "/Users/me/ai",
+  "branch": "main",               // "" when unknown
+  "title": "…",
+  "lastPrompt": "…",              // last user message
+  "lastSaid": "…",                // last agent message
+  "lastActive": "2026-12-02T13:52:05.523Z",
+  "minutesSinceActive": 0,
+  "file": "/…/transcript.jsonl",  // null if there is no transcript yet
+  "resume": "cd /Users/me/ai && claude -r 6f6852c1-…",  // shell line, or null
+  "resumeArgv": ["claude", "-r", "6f6852c1-…"],         // run in cwd; null if not resumable
+  "self": false,                  // true for the session that ran this command
+  "live": [{ "pid": 20971, "kind": "interactive", "rssBytes": 0, "childRssBytes": 0 }]
+}
+```
+
+### Who started a thread (`origin`)
+
+| `origin` | Meaning | How it's detected |
+|---|---|---|
+| `you` | A person started it in the CLI, an IDE or the agent's app | default |
+| `copy` | Mirrored from another agent by a handoff tool | Codex `originator` is one you list in `THREADS_COPY_ORIGINATORS` or `copyOriginators` in `~/.threads/config.json` |
+| `app` | An app drove the agent through its SDK (e.g. a chat app built on it) | Claude `entrypoint: sdk-*` |
+| `automated` | A script or test run | Codex `originator: "codex_exec"`; Claude `sdk-*` in a temp folder |
+
+Only `you` threads are listed by default; running threads always are. `--all` (or `^a` in the screen) includes the rest.
+
+Fields are only ever added, never renamed or removed. Filter with `--all`, `--agent claude,codex`, `--live`, `--idle <min>`, `--search "<words>"` and `-n <closed per agent>`.
+
+## Workspaces
+
+Workspaces group threads, for example by client, product or kind of work. They live in `threads`' own file, `~/.threads/workspaces.json` (set `THREADS_HOME` to move it), and nothing in any agent's files changes. A thread is in at most one workspace, in one of two ways:
+
+- **By hand:** you moved it there, or you kept it out of every workspace.
+- **By folder:** its `cwd` is inside one of the workspace's folders. If several folders match, the deepest one wins.
+
+A move by hand always wins over a folder.
+
+In the screen, workspaces are a sidebar on the left. Press ← to go to it, ↑↓ to pick one and → to see its threads. In the thread list, `m` moves the selected thread (press `tab` in that menu to bring its whole folder along) and `n` creates a workspace. In the sidebar, `r` renames and `d` deletes the selected workspace. ←/→ step between three states: in the sidebar, in the list with the sidebar showing, and in the list with it hidden. So → twice from the sidebar hides it, and ← twice from a hidden sidebar brings you back into it. `s` also hides or shows it. While it's hidden, the header names the workspace you're in. `[` and `]` make it narrower or wider. Both are remembered in `~/.threads/ui.json`. Other keys: `/` searches, `enter` opens a thread, `x` closes a running one, `l` shows running threads only, `a` shows copies, and `q` quits. From the shell:
+
+```bash
+threads ws                                  # list workspaces (--json for tools)
+threads ws new Billing --folder ~/code/billing
+threads ws add Billing 6f6852c1             # by hand; "none" keeps a thread out of all
+threads ws auto 6f6852c1                     # undo: back to grouping by folder
+threads ws folder Billing ~/code/invoices     # --remove to undo
+threads ws rename Billing "Billing app"
+threads ws rm "Billing app"                  # ungroups its threads, nothing else
+threads --json --workspace Billing            # "none" for threads in no workspace
+```
+
+### Sorting with Claude
+
+Press `o` in the screen, or run `threads ws sort`, and Claude proposes a workspace for each unsorted thread you started. It prefers your existing workspaces, may suggest a few new ones where at least 3 threads share a theme, and leaves a thread unsorted when it isn't sure. Nothing changes until you accept:
+
+- **In the screen,** the proposal opens in the list pane with everything ticked. `space` ticks or unticks a thread (on a heading, the whole group), `enter` files the ticked ones, and `esc` discards. While Claude works (usually 10–30 seconds) the list stays usable, and `c` cancels.
+- **From the shell,** `threads ws sort` prints the proposal. `--apply` asks again and files it, `--no-new` keeps to existing workspaces, `--model` picks the model (default `sonnet`), `-n` caps how many threads are sent (default 150), and `--json` prints the proposal as JSON.
+
+Only short descriptions are sent to Claude, through your own `claude` login: each thread's title, folder, and its latest ask and reply, cut to about 140 characters each, plus your workspace names with a few example titles. It runs through your `claude` CLI with no tools, no MCP servers, none of your settings or hooks, and no transcript saved, in an empty temporary folder. Threads it files count as moved by hand, so `threads ws auto <id>` undoes one.
+
+Other tools can read the file directly, or use `require("threads").workspaces`. Every change re-reads the file and replaces it in one step, so two writers don't corrupt it.
+
+## Adding an agent
+
+Add `lib/adapters/<name>.js` that exports `{ name, label, threads({ table, limit, all }) }`, and register it in `ADAPTERS` in `lib/core.js`. `threads()` returns rows in the model documented at the top of `lib/core.js`:
+
+- Include every live session.
+- Include up to `limit` of the most recent closed sessions. Unless `all` is set, count and include only those with `origin: "you"`.
+- Set `origin` on every row.
+- Set `resume` to `null` when the agent can't reopen a session by id.
+
+The helpers in `lib/util.js` cover processes, cwd, reading the head and tail of a transcript, and walking directories.

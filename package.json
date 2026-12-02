@@ -1,0 +1,43 @@
+{
+  "name": "agent-threads",
+  "version": "0.3.0",
+  "description": "Every AI coding session on this machine (Claude Code, Codex, \u2026) in one list: find, reopen, close and group them. A CLI, a JSON interface and a Node library.",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "ai",
+    "agents",
+    "sessions",
+    "cli",
+    "tui"
+  ],
+  "main": "lib/core.js",
+  "bin": {
+    "threads": "bin/threads.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andreachello/agent-threads.git"
+  },
+  "homepage": "https://github.com/andreachello/agent-threads#readme",
+  "bugs": {
+    "url": "https://github.com/andreachello/agent-threads/issues"
+  }
+}
