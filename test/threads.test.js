@@ -204,3 +204,18 @@ test("workspaces work across all four agents", () => {
   const inWs = json(ctx, ["--workspace", "Billing"]).map((r) => r.agent).sort();
   assert.deepStrictEqual([...new Set(inWs)], ["claude", "gemini"]);
 });
+
+test("Codex: a compressed rollout (.jsonl.zst) is read, and remembered", (t) => {
+  const zlib = require("zlib");
+  if (!zlib.zstdCompressSync) return t.skip("this Node has no zstd");
+  const ctx = home();
+  const day = path.join(ctx.h, ".codex", "sessions", "2026", "01", "02");
+  const plain = path.join(day, `rollout-2026-01-02T11-00-00-${CODEX_ID}.jsonl`);
+  fs.writeFileSync(`${plain}.zst`, zlib.zstdCompressSync(fs.readFileSync(plain)));
+  fs.rmSync(plain);
+  const x = json(ctx).find((r) => r.id === CODEX_ID);
+  assert.strictEqual(x.title, "make the header sticky");
+  assert.strictEqual(x.lastSaid, "Done.");
+  assert.ok(fs.existsSync(path.join(ctx.h, ".threads", "codex-compressed.json")));
+  assert.strictEqual(json(ctx).find((r) => r.id === CODEX_ID).title, "make the header sticky", "the same from what was kept");
+});

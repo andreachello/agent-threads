@@ -43,13 +43,13 @@ The engine prints JSON on stdout:
 | Agent | `agent` | Reads | Live detection | Resume |
 |---|---|---|---|---|
 | Claude Code | `claude` | `~/.claude/projects/*/<id>.jsonl` | `~/.claude/sessions/<pid>.json` | `claude -r <id>` |
-| Codex | `codex` | `~/.codex/sessions/**/rollout-*.jsonl`, names from `session_index.jsonl` | `codex` processes, matched by the open transcript, then by folder and start time | `codex resume <id>` |
+| Codex | `codex` | `~/.codex/sessions/**/rollout-*.jsonl`, and `.jsonl.zst` once Codex compresses them (Node 22.15+); names from `session_index.jsonl` | `codex` processes, matched by the open transcript, then by folder and start time | `codex resume <id>` |
 | Gemini CLI | `gemini` | `~/.gemini/tmp/<project>/chats/session-*.jsonl` (and the older `.json`), folder from `.project_root` | `gemini` processes, matched to the newest chat in their folder | `gemini --resume <id>` |
 | opencode | `opencode` | `~/.local/share/opencode/opencode.db` (needs Node 22.5+), and the older `storage/` JSON files | `opencode` processes, by `-s <id>`, else the newest chat in their folder | `opencode -s <id>` |
 
 Planned: Cursor Agent (`~/.cursor/chats`). An [engine](#engines-optional) can list chats from any other agent.
 
-Chats in temporary folders (`/tmp`, `/var/folders`) count as `automated`. An app's instructions at the start of a chat (as agent managers add) are left out of its title.
+Chats in temporary folders (`/tmp`, `/var/folders`) count as `automated`. What's read from a compressed Codex chat is kept in `~/.threads/codex-compressed.json` (readable only by you), so each is unpacked once. An app's instructions at the start of a chat (as agent managers add) are left out of its title.
 
 ## JSON contract (`threads --json`)
 
