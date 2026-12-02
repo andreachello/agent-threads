@@ -48,7 +48,7 @@ The engine prints JSON on stdout:
 threads connect      # Soba asks you, in its app; answer there
 ```
 
-Soba is used only after you say yes, and you can take that back in Soba at any time; threads then stops using it. It's read through Soba's SDK (`@soba-so/sdk`, installed with threads as an optional dependency; it isn't open source). Nothing leaves your computer. `THREADS_ENGINE` still wins over Soba, and Soba over a `threads-engine` on the PATH.
+Soba is used only after you say yes, and you can take that back in Soba at any time; threads then stops using it. It's read through [`@soba-so/threads-sdk`](https://www.npmjs.com/package/@soba-so/threads-sdk) (MIT), installed with threads as an optional dependency; the Soba app it talks to isn't open source. Nothing leaves your computer. `THREADS_ENGINE` still wins over Soba, and Soba over a `threads-engine` on the PATH.
 
 ### Claude desktop, claude.ai and ChatGPT
 

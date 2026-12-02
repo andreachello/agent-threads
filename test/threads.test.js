@@ -244,7 +244,7 @@ test("import without an engine says so", () => {
 });
 
 test("Soba, through its SDK: connect once, then its chats are listed", (t) => {
-  try { require.resolve("@soba-so/sdk/local"); } catch { return t.skip("no @soba-so/sdk"); }
+  try { require.resolve("@soba-so/threads-sdk"); } catch { return t.skip("no @soba-so/threads-sdk"); }
   const ctx = home();
   delete ctx.env.THREADS_ENGINE;
   ctx.env.PATH = "/usr/bin:/bin";
