@@ -309,11 +309,7 @@ const { markOf } = require("../lib/marks");
 const agentColor = (a) => sgr(markOf(a)[1], "39");
 // The list shows each agent as its mark; THREADS_NAMES=1 shows its name.
 const NAMES = !!process.env.THREADS_NAMES && process.env.THREADS_NAMES !== "0";
-// Where the terminal can draw pictures, the agent's logo (images.js) instead.
-const images = require("../lib/images");
-let IMG = null; // set when the screen opens
-const logo = (a) => (IMG && !NAMES ? images.token(a) : null);
-const agentCell = (a, w) => { const t = logo(a); return t ? pad(t, w) : agentColor(a)(NAMES ? pad(a, w) : pad(markOf(a)[0], w)); };
+const agentCell = (a, w) => agentColor(a)(NAMES ? pad(a, w) : pad(markOf(a)[0], w));
 const tilde = (p) => (p && p.startsWith(require("os").homedir()) ? "~" + p.slice(require("os").homedir().length) : p || "");
 const visible = (s) => chars(String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")).length;
 const padTo = (s, w) => s + " ".repeat(Math.max(0, w - visible(s))); // pad an already-colored string
@@ -467,7 +463,7 @@ function expanded(r, RW) {
     ind + c.faint(fit(meta, RW - ind.length - 1)),
     ind + c.faint(pad("you", 8)) + " " + (fit(r.lastPrompt, w) || c.faint("—")),
     // The name here, beside its mark, so the marks are learned where they're used.
-    ind + agentColor(r.agent)(pad(`${logo(r.agent) || markOf(r.agent)[0] + " "}${r.agent}`, 8)) + " " + (fit(r.lastSaid, w) || c.faint(r.live.length ? "(no reply yet)" : "—")),
+    ind + agentColor(r.agent)(pad(`${markOf(r.agent)[0]} ${r.agent}`, 8)) + " " + (fit(r.lastSaid, w) || c.faint(r.live.length ? "(no reply yet)" : "—")),
   ];
 }
 const ORIGIN = { copy: "copied from another agent", app: "started by an app", automated: "automated run" };
@@ -669,14 +665,12 @@ function draw() {
   lines.push(c.rule(SW ? "─".repeat(SW) + "┴" + "─".repeat(W - SW - 2) : "─".repeat(W - 1)));
   lines.push(footer());
 
-  let shown = lines.slice(0, H), pictures = "";
-  if (IMG) ({ lines: shown, after: pictures } = images.render(IMG, shown, visible));
-  const frame = shown.map((l) => l + (COLOR ? `${ESC}K` : "")).join("\n");
-  out.write(FRAME ? frame + "\n" : `${images.clear(IMG)}${ESC}H${frame}${pictures}`);
+  const frame = lines.slice(0, H).map((l) => l + (COLOR ? `${ESC}K` : "")).join("\n");
+  out.write(FRAME ? frame + "\n" : `${ESC}H${frame}`);
 }
 
-function enterScreen() { IMG = FRAME ? null : images.protocol(); out.write(`${ESC}?1049h${ESC}?25l${ESC}2J${images.setup(IMG)}`); process.stdin.setRawMode(true); process.stdin.resume(); }
-function leaveScreen() { out.write(`${images.teardown(IMG)}${ESC}?25h${ESC}?1049l`); try { process.stdin.setRawMode(false); } catch {} process.stdin.pause(); }
+function enterScreen() { out.write(`${ESC}?1049h${ESC}?25l${ESC}2J`); process.stdin.setRawMode(true); process.stdin.resume(); }
+function leaveScreen() { out.write(`${ESC}?25h${ESC}?1049l`); try { process.stdin.setRawMode(false); } catch {} process.stdin.pause(); }
 
 // ---------- actions ----------
 function act(fn) { try { fn(); } catch (e) { status = e.message; } refresh(); draw(); }

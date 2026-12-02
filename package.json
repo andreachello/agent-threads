@@ -1,6 +1,6 @@
 {
   "name": "agent-threads",
-  "version": "0.10.0",
+  "version": "0.9.0",
   "description": "Every AI coding session on this machine (Claude Code, Codex, Gemini CLI, opencode) in one list: find, reopen, close and group them. A CLI, a JSON interface and a Node library.",
   "keywords": [
     "claude-code",
@@ -20,7 +20,6 @@
   "files": [
     "bin",
     "lib",
-    "assets",
     "README.md",
     "LICENSE"
   ],

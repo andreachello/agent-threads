@@ -75,8 +75,6 @@ Chats in temporary folders (`/tmp`, `/var/folders`) count as `automated`. What's
 
 In the list, each agent is a mark in its colour: ✻ Claude, ◎ Codex (and ChatGPT), ✦ Gemini, ▣ opencode, ◆ Cursor, ≋ Windsurf, ▲ Antigravity; others by their first letter. `threads --agents` shows the key. `THREADS_NAMES=1 threads` shows names instead.
 
-In terminals that can draw pictures (Rex, Ghostty, kitty, cmux, iTerm2, WezTerm), the marks are the agents' own logos where there is one: Claude, Gemini, Cursor, Windsurf, opencode, LM Studio, Ollama and GitHub Copilot. `THREADS_IMAGES=off` keeps the marks. The logos are from [Simple Icons](https://simpleicons.org) (CC0) and are their companies' trademarks, used only to say which agent a thread is from.
-
 ## JSON contract (`threads --json`)
 
 The output is an array, with live threads first and then the most recently active. Each item looks like this:
