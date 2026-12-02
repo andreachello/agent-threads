@@ -326,7 +326,18 @@ function when(ms) {
   if (s < 6 * 86400) return d.toLocaleDateString("en", { weekday: "short" });
   return d.toLocaleDateString("en", { month: "short", day: "numeric" });
 }
+// Each thread's group is worked out once a day (the list asks on every key).
+const MONTH = new Intl.DateTimeFormat("en", { month: "long" });
+const groupKept = new WeakMap(); // row -> { day, live, at, b }
 function bucket(r) {
+  const day = new Date().toDateString();
+  const k = groupKept.get(r);
+  if (k && k.day === day && k.live === r.live.length > 0 && k.at === r.lastActive) return k.b;
+  const b = groupOf(r);
+  groupKept.set(r, { day, live: r.live.length > 0, at: r.lastActive, b });
+  return b;
+}
+function groupOf(r) {
   if (r.live.length) return "Running";
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -337,7 +348,7 @@ function bucket(r) {
   // its year, once it isn't this year's).
   const d = new Date(r.lastActive);
   if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return "Earlier this month";
-  const month = d.toLocaleString("en", { month: "long" });
+  const month = MONTH.format(d);
   return d.getFullYear() === now.getFullYear() ? month : `${month} ${d.getFullYear()}`;
 }
 
@@ -666,14 +677,16 @@ function listPane(h, RW) {
   if (picker) return pickerPane(h, RW);
   const all = [];
   let last = null;
+  const count = new Map();
+  for (const r of view) { const b = bucket(r); count.set(b, (count.get(b) || 0) + 1); }
   view.forEach((r, i) => {
     const b = bucket(r);
     if (b !== last) {
       if (last !== null) all.push({ text: "" });
-      all.push({ text: `  ${c.faint(b.toUpperCase())} ${c.rule(String(view.filter((x) => bucket(x) === b).length))}`, head: true });
+      all.push({ text: `  ${c.faint(b.toUpperCase())} ${c.rule(String(count.get(b)))}`, head: true });
       last = b;
     }
-    all.push({ text: rowCells(r, i === sel, RW), row: i });
+    all.push({ make: () => rowCells(r, i === sel, RW), row: i }); // drawn only if on screen
     if (i === sel && focus !== "side" && !previewOn()) for (const l of expanded(r, RW)) all.push({ text: l, row: i, sub: true });
   });
   if (!view.length) {
@@ -691,7 +704,7 @@ function listPane(h, RW) {
     if (lastLine >= top + h) top = lastLine - h + 1;
   }
   top = Math.max(0, Math.min(top, Math.max(0, all.length - h)));
-  const lines = all.slice(top, top + h).map((l) => l.text);
+  const lines = all.slice(top, top + h).map((l) => (l.make ? l.make() : l.text));
   if (top + h < all.length) lines[h - 1] = c.faint(`  ↓ ${view.length - 1 - Math.max(...all.slice(0, top + h).filter((l) => l.row !== undefined).map((l) => l.row))} more`);
   while (lines.length < h) lines.push("");
   return lines;
