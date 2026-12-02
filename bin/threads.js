@@ -6,7 +6,7 @@
 //   threads                     interactive list
 //   threads --list              print the list
 //   threads --json              same, as JSON (the stable interface for other tools)
-//     --agent claude,codex      only these agents (see --agents)
+//     --agent claude,gemini     only these agents (see --agents)
 //     --all                     also copies, app and automated runs (hidden by default)
 //     --live                    only running sessions
 //     --idle 30                 only running sessions untouched for 30+ minutes
