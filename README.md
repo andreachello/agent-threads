@@ -7,11 +7,13 @@ npm install -g agent-threads
 threads
 ```
 
+In the screen, the bottom shows the last few turns of the thread you're on, and follows you as you move with ↑/↓, so you can skim many chats without opening any. `p` hides it or shows it again.
+
 You can use it as:
 
 - **a CLI**, `threads`: an interactive screen, plus `--list`, `--json` and `--close`. Run `threads --help` to see the options.
 - **a stable JSON interface** that agent development environments can read without knowing any agent's file formats.
-- **a Node library**: `require("agent-threads")` gives you `collect`, `close` and `resumeLine`.
+- **a Node library**: `require("agent-threads")` gives you `collect`, `messages` (a thread's last turns), `close` and `resumeLine`.
 
 It only reads each agent's own files. It changes only two things: it closes a running session (SIGTERM) when you ask it to, and it keeps its own workspaces in `~/.threads`. Node 18 or later, on macOS or Linux. No dependencies.
 

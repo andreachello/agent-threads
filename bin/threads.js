@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // threads: every AI coding session on this machine, in one list.
 // Live sessions are marked with their memory; closed ones stay as previews
-// and reopen in the right folder with Enter.
+// and reopen in the right folder with Enter. The bottom of the screen shows
+// what the selected thread last said (p hides it).
 //
 //   threads                     interactive list
 //   threads --list              print the list
@@ -372,10 +373,11 @@ function selectSide(i) {
 }
 
 // ---------- sidebar settings ----------
-// Remembered between runs in ~/.threads/ui.json: { sidebar: "shown"|"hidden", sidebarWidth: n|null }.
+// Remembered between runs in ~/.threads/ui.json:
+//   { sidebar: "shown"|"hidden", sidebarWidth: n|null, preview: "shown"|"hidden" }.
 const UI_FILE = path.join(path.dirname(WS.FILE), "ui.json");
 const SIDE_MIN = 14, SIDE_MAX = 40;
-let ui = { sidebar: "shown", sidebarWidth: null };
+let ui = { sidebar: "shown", sidebarWidth: null, preview: "shown" };
 try { ui = { ...ui, ...JSON.parse(fs.readFileSync(UI_FILE, "utf8")) }; } catch {}
 function saveUi() {
   if (FRAME) return;
@@ -453,12 +455,15 @@ function rowCells(r, selected, RW) {
 }
 
 // The selected thread, opened up under its row.
-function expanded(r, RW) {
-  const ind = "        ", w = RW - ind.length - 9;
+function metaOf(r) {
   const ws = r.workspace ? `in ${r.workspace.name}${r.workspace.how === "folder" ? " (by folder)" : ""}` : "";
   const state = r.live.length ? `running${r.app ? ` in ${r.app}` : ""} · pid ${r.live.map((p) => p.pid).join(",")} · ${memOf(r).text}`
     : r.resume ? "enter to reopen" : r.url ? "enter to open in the browser" : r.from ? `open it in ${r.from}` : `${r.agent} can't reopen this`;
-  const meta = [tilde(r.cwd) || "?", r.branch !== "HEAD" && r.branch, ws, r.origin !== "you" && ORIGIN[r.origin], state].filter(Boolean).join(" · ");
+  return [tilde(r.cwd) || "?", r.branch !== "HEAD" && r.branch, ws, r.origin !== "you" && ORIGIN[r.origin], state].filter(Boolean).join(" · ");
+}
+function expanded(r, RW) {
+  const ind = "        ", w = RW - ind.length - 9;
+  const meta = metaOf(r);
   return [
     ind + c.faint(fit(meta, RW - ind.length - 1)),
     ind + c.faint(pad("you", 8)) + " " + (fit(r.lastPrompt, w) || c.faint("—")),
@@ -467,6 +472,83 @@ function expanded(r, RW) {
   ];
 }
 const ORIGIN = { copy: "copied from another agent", app: "started by an app", automated: "automated run" };
+
+// ---------- the preview: what the selected thread last said ----------
+// Below the list, the selected thread's last few turns, so many can be read
+// without opening any. Moving draws the list at once; the words are read a
+// moment after the selection stops (PREVIEW_MS), so holding ↑/↓ never stutters.
+const PREVIEW_MS = 60, PREVIEW_TURNS = 10;
+const previews = new Map(); // thread key -> turns
+const previewKey = (r) => `${r.agent}:${r.id}:${r.lastActive}`;
+let previewTimer = null;
+function previewOn() {
+  return ui.preview !== "hidden" && !review && !picker && focus !== "side" && H >= 18 && view.length > 0;
+}
+function turnsFor(r) {
+  const k = previewKey(r);
+  if (previews.has(k)) return previews.get(k);
+  if (FRAME) { previews.set(k, core.messages(r, PREVIEW_TURNS)); return previews.get(k); }
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    previews.set(k, core.messages(r, PREVIEW_TURNS));
+    if (previews.size > 300) previews.delete(previews.keys().next().value);
+    if (view[sel] === r) draw();
+  }, PREVIEW_MS);
+  return null; // not read yet
+}
+// Words in lines of w, at most max of them; the last ends "…" if there was more.
+function wrap(text, w, max) {
+  const words = String(text).split(" "), lines = [];
+  let line = "";
+  for (const word of words) {
+    if (!line) line = word;
+    else if (chars(line).length + 1 + chars(word).length <= w) line += " " + word;
+    else { lines.push(line); line = word; if (lines.length === max) break; }
+  }
+  if (lines.length < max && line) lines.push(line);
+  else if (lines.length === max) lines[max - 1] = fit(lines[max - 1] + " " + "x".repeat(w), w); // force the …
+  return lines.map((l) => fit(l, w));
+}
+function previewPane(h, RW) {
+  const r = view[sel];
+  const lines = [" " + c.faint(fit(metaOf(r), RW - 2))];
+  const turns = turnsFor(r);
+  const labelW = 10, w = Math.max(10, RW - labelW - 3);
+  if (turns === null) lines.push("");
+  else if (!turns.length) {
+    lines.push(" " + c.faint(core.ADAPTERS[r.agent] ? "Nothing said yet." : `No preview: threads can't read ${r.from || r.agent} chats itself.`));
+  } else {
+    // Newest at the bottom; as many whole turns as fit, up to 4 lines each.
+    const blocks = turns.map((t) => {
+      const label = t.who === "you" ? c.faint(pad("you", labelW)) : agentColor(r.agent)(pad(`${markOf(r.agent)[0]} ${r.agent}`, labelW));
+      return wrap(t.text.replace(/\*\*/g, ""), w, 4).map((l, i) => ` ${i ? " ".repeat(labelW) : label} ${l}`);
+    });
+    const room = h - 1, shown = [];
+    for (let i = blocks.length - 1; i >= 0 && shown.length + blocks[i].length <= room; i--) shown.unshift(...blocks[i]);
+    // Room left over: the start of the turn before, cut with "…".
+    const before = blocks[blocks.length - 1 - countWhole(blocks, room)];
+    const left = room - shown.length;
+    if (before && left > 0) {
+      const part = before.slice(0, left);
+      if (part.length < before.length) part[part.length - 1] = fit(part[part.length - 1] + " …", RW - 1).replace(/ …$/, "…");
+      shown.unshift(...part);
+    }
+    lines.push(...shown);
+  }
+  while (lines.length < h) lines.push("");
+  return lines.slice(0, h);
+}
+// How many whole turns, from the newest, fit in room lines.
+function countWhole(blocks, room) {
+  let n = 0, used = 0;
+  for (let i = blocks.length - 1; i >= 0 && used + blocks[i].length <= room; i--) { used += blocks[i].length; n++; }
+  return n;
+}
+function togglePreview() {
+  ui.preview = ui.preview === "hidden" ? "shown" : "hidden";
+  saveUi();
+  status = ui.preview === "hidden" ? "Preview hidden: p shows it." : "";
+}
 
 // ---------- sorting with Claude ----------
 const sorter = require("../lib/sorter");
@@ -569,7 +651,7 @@ function listPane(h, RW) {
       last = b;
     }
     all.push({ text: rowCells(r, i === sel, RW), row: i });
-    if (i === sel && focus !== "side") for (const l of expanded(r, RW)) all.push({ text: l, row: i, sub: true });
+    if (i === sel && focus !== "side" && !previewOn()) for (const l of expanded(r, RW)) all.push({ text: l, row: i, sub: true });
   });
   if (!view.length) {
     const ws = currentWs();
@@ -633,7 +715,7 @@ function footer() {
     return hintsFor([["↑↓", "choose workspace"], ["→", "its threads"], ["n", "new"], ...(ws ? [["r", "rename"], ["d", "delete"]] : []),
       ["[ ]", "narrower / wider"], ["q", "quit"]]);
   }
-  return hintsFor([["↑↓", "move"], ["enter", "open"], ["/", "search"], ["m", "move to workspace"], ["o", "sort with Claude"], ["n", "new workspace"],
+  return hintsFor([["↑↓", "move"], ["enter", "open"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", "sort with Claude"], ["n", "new workspace"],
     ...(W < 64 ? [["←", "workspaces"]] : ui.sidebar === "hidden" ? [["←", "show workspaces"]] : [["←", "workspaces"], ["→", "hide them"]]),
     ["q", "quit"], ["x", "close"], ["l", liveOnly ? "show all" : "running only"],
     ["a", showAll ? "hide copies" : "show copies"]]);
@@ -659,7 +741,11 @@ function draw() {
 
   const bodyH = Math.max(3, H - 4);
   const left = SW ? sidebar(bodyH) : [];
-  const right = listPane(bodyH, RW);
+  let right;
+  if (previewOn()) {
+    const ph = Math.min(16, Math.max(7, Math.floor(bodyH * 0.42)));
+    right = [...listPane(bodyH - ph - 1, RW), c.rule("─".repeat(RW)), ...previewPane(ph, RW)];
+  } else right = listPane(bodyH, RW);
   const lines = [head, c.rule(SW ? "─".repeat(SW) + "┬" + "─".repeat(W - SW - 2) : "─".repeat(W - 1))];
   for (let i = 0; i < bodyH; i++) lines.push(SW ? `${left[i]}${c.rule("│")}${right[i]}` : right[i]);
   lines.push(c.rule(SW ? "─".repeat(SW) + "┴" + "─".repeat(W - SW - 2) : "─".repeat(W - 1)));
@@ -832,6 +918,7 @@ function handleKey(k) {
   if (k === "q") return quit();
   if (k === "o") return startSort();
   if (k === "s") { toggleSidebar(); return draw(); }
+  if (k === "p") { togglePreview(); return draw(); }
   if (k === "[" || k === "]") { resizeSidebar(k === "[" ? -2 : 2); return draw(); }
 
   if (focus === "side") {
@@ -876,6 +963,7 @@ if (FRAME) {
   if (WS_FILTER) selectSide(sideItems().findIndex((w) => w.id && w.id === WS.find(WS.load(), WS_FILTER)?.id));
   focus = valueOf("--focus") || "list";
   if (flag("--hide-sidebar")) ui.sidebar = "hidden";
+  if (flag("--no-preview")) ui.preview = "hidden";
   if (valueOf("--sidebar-width")) ui.sidebarWidth = parseInt(valueOf("--sidebar-width"), 10);
   sel = Math.min(parseInt(valueOf("--select"), 10) || 0, Math.max(0, view.length - 1));
   if (flag("--fake-review")) { // dev: the review screen with made-up suggestions

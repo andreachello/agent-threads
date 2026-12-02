@@ -272,3 +272,18 @@ require("readline").createInterface({ input: process.stdin }).on("line", (l) => 
   assert.strictEqual(rows.find((r) => r.id === CLAUDE_ID).thread, "th_1");
   assert.ok(json(ctx, ["--all", "-n", "5000"]).filter((r) => r.agent === "cursor").length >= 300, "all of a big answer arrives");
 });
+
+test("the preview: a thread's last turns, read from its end", () => {
+  const ctx = home();
+  const frame = run(ctx, ["--frame", "100x30", "--hide-sidebar", "--search", "invoice"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(frame, /you\s+fix the invoice rounding/);
+  assert.match(frame, /✻ claude\s+Rounding now happens per line\./);
+  assert.match(frame, /p hide preview/);
+  // Hidden, the turns go back under the row.
+  const off = run(ctx, ["--frame", "100x30", "--hide-sidebar", "--search", "invoice", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.doesNotMatch(off, /p hide preview/);
+  // Codex too, and repeats of the same words are said once.
+  const sticky = run(ctx, ["--frame", "100x30", "--hide-sidebar", "--search", "sticky"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(sticky, /you\s+make the header sticky/);
+  assert.match(sticky, /◎ codex\s+Done\./);
+});
