@@ -599,6 +599,7 @@ function countWhole(blocks, room) {
 // reopens it, esc (or v, q, ←) goes back to the list.
 const READ_TURNS = 40;
 let reader = null; // { row, turns, top, lines: { w, list } }
+let chatLine = null; // { key, at, last }: the workspace chat line's lookup
 function openReader(r) {
   const turns = core.messages(r, READ_TURNS);
   if (!turns.length) { status = core.ADAPTERS[r.agent] ? "Nothing said in this one yet." : `threads can't read ${r.from || r.agent} chats itself.`; return draw(); }
@@ -749,6 +750,18 @@ function listPane(h, RW) {
   if (review) return reviewPane(h, RW);
   if (picker) return pickerPane(h, RW);
   const all = [];
+  // The workspace's own chat with Claude, on top (c). Looked up when the view changes, not per key.
+  if (!query) {
+    const ws = currentWs(), key = ws ? ws.id : "all";
+    if (!chatLine || chatLine.key !== key || Date.now() - chatLine.at > 5000) {
+      let at = 0;
+      try { at = require("../lib/chat").lastAt(ws); } catch {}
+      chatLine = { key, at: Date.now(), last: at };
+    }
+    const about = ws ? ws.name : "your workspaces";
+    all.push({ text: `  ${c.key("c")}  ${c.accent(`Chat about ${about}`)}  ${c.faint(chatLine.last ? `· last talked ${ago(chatLine.last)} ago` : "· Claude knows what's in it and can move things around")}` });
+    all.push({ text: "" });
+  }
   let last = null;
   const count = new Map();
   for (const r of view) { const b = bucket(r); count.set(b, (count.get(b) || 0) + 1); }
@@ -886,16 +899,25 @@ function chatAbout() {
     const onPath = require("child_process").execFileSync("sh", ["-c", "command -v threads"], { encoding: "utf8" }).trim();
     if (onPath && fs.realpathSync(onPath) === fs.realpathSync(__filename)) cmd = "threads";
   } catch {}
-  const system = require("../lib/chat").context({ ws, rows, cmd });
+  const chat = require("../lib/chat");
+  // Told again each time what's in it now, so a chat picked up days later is current.
+  const system = chat.context({ ws, rows, cmd });
   const cwd = path.dirname(WS.FILE);
   try { fs.mkdirSync(cwd, { recursive: true }); } catch {}
+  // The workspace's own chat: carried on if it has one, else started and remembered.
+  let id = chat.sessionOf(ws);
+  const again = !!id;
+  if (!id) { id = require("crypto").randomUUID(); chat.remember(ws, id); }
+  const name = ws ? `Workspace: ${ws.name}` : "All workspaces";
   leaveScreen();
   process.stdin.removeListener("data", onKey);
-  console.log(`Chat about ${ws ? `the ${ws.name} workspace` : "all your threads"} with Claude. Quit it (/exit or Ctrl-D) to come back.\n`);
-  const res = spawnSync("claude", ["--append-system-prompt", system, "--allowedTools", `Bash(${cmd}:*)`, "--name", ws ? `Workspace: ${ws.name}` : "Workspaces"], { cwd, stdio: "inherit" });
+  console.log(`${again ? "Back in" : "Starting"} the chat about ${ws ? `the ${ws.name} workspace` : "all your threads"}. Quit it (/exit or Ctrl-D) to come back.\n`);
+  const res = spawnSync("claude", [...(again ? ["--resume", id] : ["--session-id", id, "--name", name]),
+    "--append-system-prompt", system, "--allowedTools", `Bash(${cmd}:*)`], { cwd, stdio: "inherit" });
   enterScreen();
   process.stdin.on("data", onKey);
   status = res.error ? `Couldn't start claude: ${res.error.message}` : "Back from the chat.";
+  chatLine = null;
   wsList = WS.load().workspaces;
   refresh();
   draw();

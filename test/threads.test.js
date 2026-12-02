@@ -368,3 +368,16 @@ test("c: a chat with Claude about the workspace, told what's in it", (t) => {
   assert.match(text, /threads ws add <ws\|none> <thread id>/);
   assert.match(chat.context({ ws: null, rows, cmd: "threads" }), /- Billing \(1 threads/);
 });
+
+test("each workspace has its own chat: on top of its list, kept out of the threads", () => {
+  const ctx = home();
+  run(ctx, ["ws", "new", "Billing", "--folder", "/work/billing"]);
+  const id = JSON.parse(run(ctx, ["ws", "--json"])).find((w) => w.name === "Billing").id;
+  // Billing's chat is the existing Claude thread, as far as threads can tell.
+  fs.writeFileSync(path.join(ctx.h, ".threads", "chats.json"), JSON.stringify({ [id]: CLAUDE_ID }));
+  const frame = run(ctx, ["--frame", "120x24", "--workspace", "Billing", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(frame, /c\s+Chat about Billing\s+· last talked/);
+  assert.doesNotMatch(frame, /Invoice rounding/, "the workspace's chat isn't one of its threads");
+  const all = JSON.parse(run(ctx, ["--json", "--all"]));
+  assert.ok(all.some((r) => r.title === "Chat about Billing"), "listed with --all");
+});
