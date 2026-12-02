@@ -587,15 +587,19 @@ function togglePreview() {
 // ---------- sorting with Claude ----------
 const sorter = require("../lib/sorter");
 
+// In All: sort every unsorted thread. In a workspace: find the ones for it.
 function startSort() {
   if (sorting) return;
-  const job = sorter.suggest(rows, { limit: 150 });
+  const ws = currentWs();
+  const job = ws ? sorter.suggest(rows, { limit: 300, into: ws.name }) : sorter.suggest(rows, { limit: 150 });
   if (!job.count) { status = "Nothing to sort: every thread you started is already in a workspace."; return draw(); }
-  sorting = { cancel: job.cancel, count: job.count, started: Date.now() };
+  sorting = { cancel: job.cancel, count: job.count, started: Date.now(), into: ws ? ws.name : null };
   status = "";
   const tick = setInterval(() => { if (sorting) draw(); }, 1000);
   job.done.then((p) => {
+    const into = sorting && sorting.into;
     sorting = null; clearInterval(tick);
+    if (into && !p.items.length) { status = `Claude found nothing that clearly belongs in ${into}.`; return draw(); }
     openReview(p);
   }).catch((e) => {
     sorting = null; clearInterval(tick);
@@ -623,7 +627,7 @@ function openReview(p) {
 
 function reviewPane(h, RW) {
   const r = review, chosen = r.p.items.filter((x) => x.on).length;
-  const out = ["", `  ${c.bold("Claude's suggestions")}  ${c.faint(`· ${chosen} of ${r.p.items.length} threads ticked · ${r.p.model}, ${r.p.seconds}s`)}`, ""];
+  const out = ["", `  ${c.bold(r.p.into ? `Threads for ${r.p.into}` : "Claude's suggestions")}  ${c.faint(`· ${chosen} of ${r.p.items.length} threads ticked · ${r.p.model}, ${r.p.seconds}s`)}`, ""];
   const body = r.lines.map((l, i) => {
     const on = i === r.sel;
     let text;
@@ -692,7 +696,12 @@ function listPane(h, RW) {
   if (!view.length) {
     const ws = currentWs();
     all.push({ text: c.faint(query ? `  Nothing matches “${query}”${ws ? ` in ${ws.name}` : ""}.`
-      : ws ? `  ${ws.name} is empty. Select a thread in All and press m to move it here.` : "  No threads found.") });
+      : ws ? `  ${ws.name} is empty.` : "  No threads found.") });
+    if (!query && ws) {
+      all.push({ text: "" });
+      all.push({ text: `  ${c.key("o")}  ${c.accent("Add threads with Claude")}  ${c.faint("· it suggests the ones that belong here; you tick them first")}` });
+      all.push({ text: `  ${c.faint("or select a thread in All and press m to move it here")}` });
+    }
   }
   // Keep the selected row and its details in view, with its section heading if it opens one.
   const first = all.findIndex((l) => l.row === sel);
@@ -743,15 +752,15 @@ function footer() {
   if (edit) return hintsFor([["type", edit.kind === "new" ? "a name for the workspace" : "the new name"], ["enter", "save"], ["esc", "cancel"]]);
   if (picker) return hintsFor([["↑↓", "choose"], ["enter", "move"], ["tab", "whole folder"], ["esc", "cancel"]]);
   if (review) return hintsFor([["↑↓", "move"], ["space", "tick / untick (a heading does its group)"], ["enter", "file the ticked ones"], ["esc", "discard"]]);
-  if (sorting) return ` ${c.accent("●")} ${c.faint(`Claude is sorting ${sorting.count} threads… ${Math.round((Date.now() - sorting.started) / 1000)}s`)}   ${c.key("c")} ${c.faint("cancel")}`;
+  if (sorting) return ` ${c.accent("●")} ${c.faint(`${sorting.into ? `Claude is finding threads for ${sorting.into} among ${sorting.count}` : `Claude is sorting ${sorting.count} threads`}… ${Math.round((Date.now() - sorting.started) / 1000)}s`)}   ${c.key("c")} ${c.faint("cancel")}`;
   if (status) return ` ${c.yellow(status)}`;
   if (focus === "search") return hintsFor([["type", "to filter"], ["enter", "go to results"], ["esc", "clear search"]]);
   if (focus === "side") {
     const ws = currentWs();
-    return hintsFor([["↑↓", "choose workspace"], ["→", "its threads"], ["n", "new"], ...(ws ? [["r", "rename"], ["d", "delete"]] : []),
+    return hintsFor([["↑↓", "choose workspace"], ["→", "its threads"], ["n", "new"], ...(ws ? [["o", "add threads with Claude"], ["r", "rename"], ["d", "delete"]] : []),
       ["[ ]", "narrower / wider"], ["q", "quit"]]);
   }
-  return hintsFor([["↑↓", "move"], [DATE_KEYS, "by date"], ["enter", "open"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", "sort with Claude"], ["n", "new workspace"],
+  return hintsFor([["↑↓", "move"], [DATE_KEYS, "by date"], ["enter", "open"], ["/", "search"], ["p", ui.preview === "hidden" ? "preview" : "hide preview"], ["m", "move to workspace"], ["o", currentWs() ? "add threads with Claude" : "sort with Claude"], ["n", "new workspace"],
     ...(W < 64 ? [["←", "workspaces"]] : ui.sidebar === "hidden" ? [["←", "show workspaces"]] : [["←", "workspaces"], ["→", "hide them"]]),
     ["q", "quit"], ["x", "close"], ["l", liveOnly ? "show all" : "running only"],
     ["a", showAll ? "hide copies" : "show copies"]]);

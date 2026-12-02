@@ -295,3 +295,22 @@ test("older threads are grouped by month", () => {
   assert.match(frame, y === 2026 ? /JANUARY\b(?! 2026)/ : /JANUARY 2026/);
   assert.doesNotMatch(frame, /OLDER/);
 });
+
+test("an empty workspace offers to add threads with Claude", () => {
+  const ctx = home();
+  run(ctx, ["ws", "new", "Billing"]);
+  const frame = run(ctx, ["--frame", "110x24", "--workspace", "Billing", "--no-preview"]).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  assert.match(frame, /Billing is empty\./);
+  assert.match(frame, /o\s+Add threads with Claude/);
+  assert.match(frame, /o add threads with Claude/);
+  // What Claude is asked: this workspace, and the unsorted threads.
+  const prompt = (() => {
+    process.env.THREADS_HOME = path.join(ctx.h, ".threads");
+    delete require.cache[require.resolve("../lib/workspaces")]; delete require.cache[require.resolve("../lib/sorter")];
+    const sorter = require("../lib/sorter");
+    return sorter.buildIntoPrompt([{ cwd: "/work/billing", title: "fix the invoice rounding" }], [], "Billing");
+  })();
+  delete process.env.THREADS_HOME;
+  assert.match(prompt, /fill this one:\n- Billing/);
+  assert.match(prompt, /set workspace to "Billing" if it clearly belongs there/);
+});
